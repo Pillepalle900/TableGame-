@@ -1,8 +1,8 @@
-// Tel Aviv als Modell in der Brettmitte. Westen (Meer) liegt links aus Sicht der Startkamera.
+// Tel Aviv als Stadtmodell vor dem Panoramafenster des Wohnzimmers. Westen (Meer) liegt links.
 import * as THREE from 'three';
 import { canvas, texture } from './textures.js';
 
-export const PLINTH = { base: 5.3, top: 4.4, h: 1.3 };
+const PLINTH = { top: 4.4, h: 0 };
 function rngOf(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const coast = z => -1.95 + Math.sin(z * .55 + .6) * .35 - (z > 2.6 ? (z - 2.6) * .55 : 0); // Küstenlinie
 const river = x => -3.05 + Math.sin(x * 1.3) * .16; // Yarkon
@@ -21,34 +21,12 @@ function facade(base, glass, lit, cols, rows, r) {
   return new THREE.MeshStandardMaterial({ map: mk(false), emissiveMap: mk(true), emissive: '#ffffff', emissiveIntensity: .75, roughness: .4, metalness: .15 });
 }
 
-export function buildDiorama(photo) {
+export function buildDiorama() {
   const root = new THREE.Group(), r = rngOf(20481), anim = [];
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .8, ...o });
-  const add = (geo, m, x, y, z, parent = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
+  const add = (geo, m, x, y, z, parent = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z);  parent.add(o); return o; };
   const box = (w, h, d, m, x, y, z, p) => add(new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, p);
   const T = PLINTH.h, S = PLINTH.top;
-
-  // Sockel: tel-aviv.jpg läuft als Panorama über alle vier geneigten Seiten
-  const strip = texture(canvas(2048, 460, (g, W, H) => {
-    if (photo) g.drawImage(photo, 0, photo.height * .025, photo.width, photo.height * .56, 0, 0, W, H);
-    else {
-      const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#7d97bd'); s.addColorStop(1, '#d9a889'); g.fillStyle = s; g.fillRect(0, 0, W, H);
-      const q = rngOf(77); for (let x = 0; x < W; x += 34) { const h = 60 + q() * q() * 330; g.fillStyle = '#33445e'; g.fillRect(x, H - h, 30, h); g.fillStyle = '#ffcf7d'; for (let i = 0; i < h / 22; i++) g.fillRect(x + 4 + q() * 20, H - h + 8 + i * 20, 4, 6); }
-    }
-    const v = g.createLinearGradient(0, H * .6, 0, H); v.addColorStop(0, 'rgba(8,14,24,0)'); v.addColorStop(1, 'rgba(8,14,24,.75)'); g.fillStyle = v; g.fillRect(0, H * .6, W, H * .4);
-    g.fillStyle = '#fff'; g.font = '700 84px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.letterSpacing = '26px'; g.fillText('TEL AVIV', W / 2, H - 78);
-  }), 16);
-  const b = PLINTH.base, skirt = new THREE.BufferGeometry(), pos = [], uv = [], idx = [];
-  for (let k = 0; k < 4; k++) {
-    const c = Math.cos(k * Math.PI / 2), s = Math.sin(k * Math.PI / 2), i = k * 4;
-    for (const [x, y, z, u, v] of [[-b, 0, b, 0, 0], [b, 0, b, 1, 0], [S, T, S, 1, 1], [-S, T, S, 0, 1]]) { pos.push(x * c + z * s, y, -x * s + z * c); uv.push(u, v); }
-    idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  }
-  skirt.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); skirt.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); skirt.setIndex(idx); skirt.computeVertexNormals();
-  root.add(new THREE.Mesh(skirt, new THREE.MeshBasicMaterial({ map: strip, toneMapped: false })));
-  const brass = mat('#c79a4a', { metalness: .9, roughness: .3 });
-  for (const [w, d, x, z] of [[S * 2 + .12, .1, 0, S], [S * 2 + .12, .1, 0, -S], [.1, S * 2, S, 0], [.1, S * 2, -S, 0]]) box(w, .12, d, brass, x, T - .06, z);
-  for (const [w, d, x, z] of [[b * 2 + .1, .1, 0, b], [b * 2 + .1, .1, 0, -b], [.1, b * 2, b, 0], [.1, b * 2, -b, 0]]) box(w, .1, d, brass, x, 0, z);
 
   // Bodenkarte: Meer, Strand, Stadt, Parks, Straßen, Autobahn
   const PX = 1536, toPx = v => (v + S) / (2 * S) * PX;
@@ -105,7 +83,7 @@ export function buildDiorama(photo) {
   }
   const blocks = new THREE.InstancedMesh(bx(1, 1, 1), [F.low, mat('#e8e3d6')], cells.length), M = new THREE.Matrix4(), C = new THREE.Color();
   cells.forEach(([x, z, w, h], i) => { blocks.setMatrixAt(i, M.makeScale(w, h, w).setPosition(x, T + h / 2, z)); blocks.setColorAt(i, C.setHSL(.1, .12, .8 + r() * .2)); });
-  blocks.castShadow = blocks.receiveShadow = true; root.add(blocks);
+  root.add(blocks);
 
   // Jaffa: Hügel, Steinhäuser, Uhrturm; Hafen mit Booten
   const stone = mat('#cfae7c'), hill = add(new THREE.SphereGeometry(.85, 24, 10, 0, 7, 0, 1.2), mat('#a8945f'), -1.75, T - .42, 3.5); hill.scale.set(1, .85, .9);
@@ -123,7 +101,7 @@ export function buildDiorama(photo) {
   // Bäume im Yarkon-Park, Palmen am Strand
   const trees = []; while (trees.length < 110) { const x = -1 + r() * 5.2, z = -4.2 + r() * 1.55; if (Math.abs(z - river(x)) > .24 && Math.abs(x - AYALON(z)) > .5 && Math.hypot(x + .65, z + 3.85) > .5) trees.push([x, z]); }
   const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat('#fff'), trees.length);
-  trees.forEach(([x, z], i) => { const s = .07 + r() * .07; crown.setMatrixAt(i, M.makeScale(s, s * 1.2, s).setPosition(x, T + s, z)); crown.setColorAt(i, C.set(['#4f8a3c', '#6d9f45', '#3d7340', '#8a9c3a'][i % 4])); }); crown.castShadow = true; root.add(crown);
+  trees.forEach(([x, z], i) => { const s = .07 + r() * .07; crown.setMatrixAt(i, M.makeScale(s, s * 1.2, s).setPosition(x, T + s, z)); crown.setColorAt(i, C.set(['#4f8a3c', '#6d9f45', '#3d7340', '#8a9c3a'][i % 4])); }); root.add(crown);
   const leaf = mat('#4f9a4a', { side: THREE.DoubleSide }), trunk = mat('#8a6a45'), frond = new THREE.ConeGeometry(.12, .07, 6, 1, true), stem = new THREE.CylinderGeometry(.01, .016, .3, 5);
   for (let z = -2.4; z < 2.3; z += .42) { const x = coast(z) + .29; add(stem, trunk, x, T + .15, z); add(frond, leaf, x, T + .31, z); }
 
@@ -135,8 +113,6 @@ export function buildDiorama(photo) {
   // Brücken über die Autobahn
   for (const z of [-1.2, .8, 1.8]) box(1.25, .035, .13, mat('#77797a'), AYALON(z), T + .07, z);
 
-  // Schutzkuppel, leuchtet bei „War Damage“ auf
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(5.9, 40, 20, 0, 7, 0, 1.35), new THREE.MeshBasicMaterial({ color: '#7fe0ff', wireframe: true, transparent: true, opacity: 0, depthWrite: false })); dome.position.y = T - 1.4; dome.visible = false; root.add(dome);
-  root.userData = { tick: t => anim.forEach(f => f(t)), dome };
+  root.userData = { tick: t => anim.forEach(f => f(t)) };
   return root;
 }

@@ -1,15 +1,14 @@
 // Spieldaten: 40 Felder, Karten, Spielerfarben. Feldnamen sind bewusst englisch (Original-Vorgabe).
 export const COLORS = {
-  brown: '#7a4a2b', lightblue: '#8fd0ea', pink: '#c93f8f', orange: '#e8842a',
-  red: '#d42a27', yellow: '#f0cf2e', green: '#1f8f4a', darkblue: '#1f4fa8',
+  brown: '#8a4f3a', lightblue: '#a9dcf5', pink: '#c0318c', orange: '#e8842a',
+  red: '#d61f35', yellow: '#f7e81f', green: '#1fa654', darkblue: '#0f6cb6',
 };
 export const GROUP_NAMES = {
   brown: 'Braun', lightblue: 'Hellblau', pink: 'Pink', orange: 'Orange',
   red: 'Rot', yellow: 'Gelb', green: 'Grün', darkblue: 'Dunkelblau',
 };
-export const PLAYER_COLORS = ['#e5483d', '#3d8bff', '#f2b51d', '#22b573', '#b565e8', '#ff8a3c'];
-export const TOKENS = ['Fedora', 'Jet', 'U-Boot', 'Aktenkoffer', 'Golfball', 'Satellit'];
-export const TOKEN_ICONS = ['🕵️', '✈️', '🌊', '💼', '⛳', '🛰️'];
+export const PLAYER_COLORS = ['#f0403c', '#6670c8', '#2f9e62', '#e08a1e', '#a452b8', '#1f98a8'];
+export const TOKENS = ['Bibi', 'Trump', 'Mossad Operative', 'Iron Dome', 'F-35 Jet', 'Surveillance Drone', 'Command Vehicle', 'Mossad Eagle'];
 
 const st = (name, color, price, cost, rents, note) => ({ type: 'street', name, color, price, cost, rents, note });
 const chest = () => ({ type: 'chest', name: 'Need-to-Know Only', note: 'Du musst es nicht wissen. Du ziehst trotzdem eine Karte.' });
@@ -68,8 +67,8 @@ export const SLOT_FACES = {
 export const tileInfo = (id, slot) => (id === SLOT ? { id, ...SLOT_FACES[slot || 'doubt'] } : TILES[id]);
 
 export const DECKS = {
-  chest: { name: 'Need-to-Know Only', stamp: 'CLASSIFIED' },
-  chance: { name: 'Mossad Decision', stamp: 'TOP SECRET' },
+  chest: { name: 'Need-to-Know Only' },
+  chance: { name: 'Mossad Decision' },
 };
 
 // Kurzfassung der Wirkung, steht unten auf der Karte

@@ -1,5 +1,5 @@
 {
-  "name": "monopoly-geopolitik-3d",
+  "name": "mossadopoly",
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test" }

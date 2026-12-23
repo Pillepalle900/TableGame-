@@ -11,9 +11,9 @@ const shuffle = (n, rng) => {
   return a;
 };
 
-export function newGame(names, rng = Math.random) {
+export function newGame(names, rng = Math.random, toks = []) {
   return {
-    players: names.map((name, i) => ({ id: i, name, cash: START_CASH, pos: 0, held: false, tries: 0, imm: [], out: false, on: true })),
+    players: names.map((name, i) => ({ id: i, name, tok: toks[i] ?? i, cash: START_CASH, pos: 0, held: false, tries: 0, imm: [], out: false, on: true })),
     own: {}, cur: 0, phase: 'roll', dice: null, doubles: 0, again: false, debts: [], trade: null,
     slot: 'doubt', round: 1, winner: null, log: ['Operation gestartet. Jeder erhält 1500M.'],
     decks: { chest: shuffle(CARDS.chest.length, rng), chance: shuffle(CARDS.chance.length, rng) },
@@ -72,9 +72,13 @@ export function act(S, who, a, rng = Math.random) {
   const cash = (i, n) => { P(i).cash += n; ev.push({ t: 'cash', p: i, n }); };
   const charge = (to, n, why) => { if (n > 0) S.debts.push({ to, n, why }); };
 
+  const note = m => ev.push({ t: 'note', p: S.cur, m }); // Hinweisfenster im Original-Stil
+
   function settle() {
     while (S.debts.length && P(S.cur).cash >= S.debts[0].n) {
       const d = S.debts.shift();
+      note(`${P(S.cur).name} zahlt ${d.n}M${d.to !== null ? ` an ${P(d.to).name}` : ''}: ${d.why}`);
+      ev.push({ t: 'pay', from: S.cur, to: d.to, n: d.n });
       cash(S.cur, -d.n);
       if (d.to !== null) cash(d.to, d.n);
       log(`${P(S.cur).name} zahlt ${d.n}M${d.to !== null ? ` an ${P(d.to).name}` : ''} (${d.why}).`);
@@ -83,6 +87,7 @@ export function act(S, who, a, rng = Math.random) {
   }
   function hold(why) {
     const p = P(S.cur);
+    note(`${p.name} muss ins Asset Holding.`);
     ev.push({ t: 'jail', p: S.cur, from: p.pos });
     Object.assign(p, { pos: 10, held: true, tries: 0 });
     S.again = false; S.doubles = 0;
@@ -92,7 +97,7 @@ export function act(S, who, a, rng = Math.random) {
     const p = P(S.cur), from = p.pos;
     ev.push({ t: 'move', p: S.cur, from, to, back: !!back });
     p.pos = to;
-    if (!back && to < from) { cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}M.`); }
+    if (!back && to < from) { note(`${p.name} erhält ${GO_CASH}M beim Überqueren von GO.`); ev.push({ t: 'pay', from: null, to: S.cur, n: GO_CASH }); cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}M.`); }
     land(special);
   }
   const buildings = i => owned(S, i).reduce((r, t) => { const h = S.own[t.id].h; h === HQ ? r[1]++ : r[0] += h; return r; }, [0, 0]);
@@ -104,7 +109,6 @@ export function act(S, who, a, rng = Math.random) {
     if (t.type === 'slot') {
       if (S.slot === 'war') {
         const [b, h] = buildings(S.cur);
-        ev.push({ t: 'dome' });
         return charge(null, t.amount + b * 25 + h * 100, t.sub);
       }
       return charge(null, t.amount, t.sub);
@@ -203,7 +207,7 @@ export function act(S, who, a, rng = Math.random) {
       log(`${p.name} würfelt ${d[0]} + ${d[1]}${dbl ? ' (Pasch)' : ''}.`);
       const to = (p.pos + d[0] + d[1]) % 40;
       if (p.held) {
-        if (!dbl && ++p.tries < 3) { S.phase = 'act'; return ev; }
+        if (!dbl && ++p.tries < 3) { note(`Kein Pasch. ${p.name} bleibt im Asset Holding.`); S.phase = 'act'; return ev; }
         if (!dbl) charge(null, BAIL, 'Kaution');
         p.held = false; p.tries = 0;
         go(to);

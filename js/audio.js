@@ -27,8 +27,6 @@ function noise(freq, dur, vol, q = 1, at = 0) {
 const FX = {
   dice: v => { noise(1900 + Math.random() * 900, 0.05, 0.9 * v, 3); tone(420 + Math.random() * 160, 180, 0.05, 0.35 * v, 'triangle'); },
   step: () => tone(620, 410, 0.07, 0.18, 'triangle'),
-  radar: () => { tone(1250, 1180, 0.9, 0.22); tone(1250, 1180, 0.7, 0.07, 'sine', 0.28); },
-  stamp: () => { tone(130, 42, 0.22, 1); noise(300, 0.12, 0.9, 0.8); },
   cash: () => { noise(5200, 0.05, 0.35, 2); tone(1320, 1320, 0.16, 0.2, 'triangle', 0.04); tone(1980, 1980, 0.4, 0.2, 'triangle', 0.12); },
   pay: () => { tone(520, 300, 0.2, 0.2, 'triangle'); noise(3000, 0.08, 0.2, 1, 0.03); },
   build: () => { for (let i = 0; i < 3; i++) { noise(900, 0.07, 0.6, 2, i * 0.13); tone(220, 120, 0.08, 0.3, 'square', i * 0.13); } },
