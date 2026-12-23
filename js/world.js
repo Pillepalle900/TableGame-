@@ -216,7 +216,7 @@ export class World {
     this.active = S.cur; const sig = S.players.map(p => p.tok).join();
     if (this.sig !== sig) {
       this.sig = sig; this.count = S.players.length; this.tokens.forEach(t => this.scene.remove(t)); this.piles.forEach(p => this.scene.remove(p.g));
-      this.tokens = S.players.map(p => { const t = tokenMesh(p.tok); this.scene.add(t); return t; }); this.piles = S.players.map(() => { const g = new THREE.Group(); this.scene.add(g); return { g }; });
+      this.tokens = S.players.map(p => { const t = tokenMesh(p.tok); t.traverse(o => { if (o.isMesh) o.material.envMap = this.scene.environment; }); this.scene.add(t); return t; }); this.piles = S.players.map(() => { const g = new THREE.Group(); this.scene.add(g); return { g }; });
     }
     S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.y = tilePose(p.pos).rot; this.money(i, p.out ? 0 : p.cash); });
     if (S.slot !== this.slot) { this.slot = S.slot; this.tiles[SLOT].material.map = this.slotTex[S.slot]; }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 let patina; // fleckige Oberfläche wie bei gealtertem Zinnguss
 const aged = () => patina ??= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 900; i++) { const v = Math.random() < .6 ? 90 + Math.random() * 60 : 255; g.fillStyle = `rgba(${v},${v},${v},.1)`; g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 6, 0, 7); g.fill(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
-const M = (color, metalness = .9, roughness = .34, o = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness: roughness + .08, map: metalness > .6 ? aged() : null, envMapIntensity: 2.2, ...o });
+const M = (color, metalness = .9, roughness = .34, o = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness: roughness + .08, map: metalness > .6 ? aged() : null, envMapIntensity: .95, ...o });
 const V = (...a) => new THREE.Vector3(...a);
 
 function kit(main, dark) {
