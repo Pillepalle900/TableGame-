@@ -1,4 +1,4 @@
-import { TILES, COLORS, PLAYER_COLORS, TOKENS, GLOBAL, tileInfo } from './data.js';
+import { TILES, COLORS, PLAYER_COLORS, TOKENS, GLOBAL, HOUSES, HOTELS, tileInfo } from './data.js';
 import * as R from './rules.js';
 import * as net from './net.js';
 import * as sfx from './audio.js';
@@ -41,7 +41,7 @@ function publish(ev) {
 function send(a) {
   if (busy || waiting) return;
   if (mode === 'client') { waiting = true; link.act(a); setTimeout(() => { if (waiting) { waiting = false; render(); } }, 4000); render(); }
-  else applyAction(mode === 'host' ? me : a.t === 'reply' ? S.trade.to : S.cur, a);
+  else applyAction(mode === 'host' ? me : a.t === 'reply' ? S.trade.to : S.auction ? S.auction.turn : S.cur, a);
 }
 function receive(state, ev, full) { waiting = false; if (full) queue = []; queue.push([state, ev]); if (!busy) drain(); }
 async function drain() {
@@ -51,7 +51,7 @@ async function drain() {
     if (show) { render(); for (const e of ev) await animate(e, state); }
     const first = !view; view = state; world.sync(view);
     if (first) { world.look('home', 1.6); if (view.phase !== 'over') await notice(turnText(view.cur), view.cur); }
-    else if (show && ev.some(e => !['cash', 'note', 'turn', 'cancel', 'reject', 'pot'].includes(e.t)) && !queue.length) { world.look('home', 3); render(); await sleep(650); }
+    else if (show && ev.some(e => !['cash', 'note', 'turn', 'cancel', 'reject', 'pot', 'bid', 'pass'].includes(e.t)) && !queue.length) { world.look('home', 3); render(); await sleep(650); }
   }
   topView = false; busy = false; render();
 }
@@ -71,15 +71,20 @@ async function animate(e) {
   else if (e.t === 'jail') { await world.jail(e.p); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
   else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000); await p; card = null; render(); }
   else if (e.t === 'note') await notice(e.m, e.p, 1500);
-  else if (e.t === 'pay') await world.pay(e.from, e.to, e.n);
+  else if (e.t === 'pay') { if (e.from !== null) sfx.music(e.to === null ? 'payBank' : 'payPlayer'); await world.pay(e.from, e.to, e.n); }
   else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); float(e.p, e.n); }
   else if (e.t === 'land') await world.land(e.id, arrival(e), PLAYER_COLORS[e.p]);
   else if (e.t === 'go') await world.go();
   else if (e.t === 'free') { await world.free(e.p); view.players[e.p].held = false; }
-  else if (e.t === 'gather') await world.gather(e.from, e.to);
+  else if (e.t === 'gather') { sfx.music(e.to === 'pot' ? 'payBank' : 'payPlayer'); await world.gather(e.from, e.to); }
   else if (e.t === 'pot') { view.jackpot = e.n; world.pot(e.n); }
   else if (e.t === 'jackpot') { view.jackpot = 0; await world.jackpot(e.p, e.n); }
   else if (e.t === 'buy') { await world.buy(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; }
+  else if (e.t === 'auction') { view.auction = null; if (dlg.open) dlg.close(); await world.auction(e.id); await notice(`${TILES[e.id].name} wird versteigert.`, view.cur, 1300, ''); }
+  else if (e.t === 'bid') { if (view.auction) Object.assign(view.auction, { bid: e.n, by: e.p }); await world.bid(e.p); }
+  else if (e.t === 'pass') sfx.play('cancel');
+  else if (e.t === 'sold') { if (dlg.open) dlg.close(); await world.sold(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; await notice(`${view.players[e.p].name} ersteigert ${TILES[e.id].name} für ${e.n}M.`, e.p, 1500, ''); }
+  else if (e.t === 'unsold') { if (dlg.open) dlg.close(); await world.unsold(); await notice(`Keine Gebote. ${TILES[e.id].name} bleibt bei der Bank.`, view.cur, 1500, ''); }
   else if (e.t === 'offer') await world.offer(e.ids);
   else if (e.t === 'deal') await world.deal(e.from, e.to, e.ids, view);
   else if (e.t === 'reject') { sfx.play('reject'); await notice(`${view.players[e.p].name} lehnt ab.`, e.p, 1100, ''); }
@@ -96,7 +101,7 @@ async function animate(e) {
   else if (e.t === 'flip') await world.flip(e.slot);
   else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.look('home', 2.4); world.turn(e.p); render(); await notice(turnText(e.p), e.p, 1250, ''); }
   else if (e.t === 'bankrupt') { await world.bankrupt(e.p, view); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
-  else if (e.t === 'win') { await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
+  else if (e.t === 'win') { sfx.stopMusic(); await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
 }
 function enterGame() { sfx.play('start'); document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; world.home = mode === 'local' ? null : me; }
 function startLocal(state) { mode = 'local'; S = R.upgrade(state); view = null; enterGame(); receive(structuredClone(S), []); store.set(SAVE, JSON.stringify(S)); }
@@ -104,7 +109,7 @@ function startLocal(state) { mode = 'local'; S = R.upgrade(state); view = null; 
 // ---------- Anzeige ----------
 function render() {
   if (!view) return;
-  const v = view, p = v.players[v.cur], my = mine(v.cur), lock = busy || waiting || !!v.trade, over = v.phase === 'over';
+  const v = view, p = v.players[v.cur], my = mine(v.cur), lock = busy || waiting || !!v.trade || !!v.auction, over = v.phase === 'over';
   document.body.style.setProperty('--pc', PLAYER_COLORS[mode === 'local' ? v.cur : me]);
   $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}M${q.luck ? ', ein Extrawurf' : ''}, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${q.luck ? ' · 🎲 +1' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}M</span></span></button>`).join('');
   let hint = ''; const B = [], btn = (a, ic, label, on = true, main) => B.push(`<button data-act="${a}" class="${main ? 'main' : ''}" aria-label="${label}" ${on ? '' : 'disabled'}>${svg(ic)}</button>`);
@@ -115,36 +120,38 @@ function render() {
       const who = v.cur;
       if (v.phase === 'debt') { hint = `Dir fehlen ${v.debts[0].n - p.cash}M. Verkaufe Bunker, verpfände Felder oder handle.`; btn('debt', 'flag', 'Schulden', !lock, true); }
       else if (v.phase === 'roll' && p.held) btn('jail', 'dice', 'Asset Holding', !lock, true);
+      else if (v.offer !== null) { hint = `${TILES[v.offer].name}: kaufen oder versteigern.`; btn('offered', 'flag', 'Kaufen oder versteigern', !lock, true); }
       else if (v.phase === 'roll' || v.again) { if (v.again) hint = v.again === 'luck' ? 'Bar-Mitzvah-Glück! Du hast einen Extrawurf.' : 'Pasch! Du darfst noch einmal würfeln.'; btn('roll', 'dice', 'Würfeln', !lock, true); }
       else btn('end', 'hand', 'Zug beenden', !lock, true);
       btn('mylist', 'list', 'Besitz'); btn('houses', 'house', 'Bauen', !lock && (!v.shabbat || v.phase === 'debt') && TILES.some(x => x.type === 'street' && v.own[x.id]?.o === who && (R.ownsGroup(v, who, x.id) || v.own[x.id].h)));
-      btn('trade', 'deal', 'Handeln', !lock && R.canTrade(v) && v.players.some(o => !o.out && R.owned(v, o.id).length));
+      btn('trade', 'deal', 'Handeln', !lock && R.canTrade(v) && v.players.some(o => !o.out && (R.owned(v, o.id).length || o.imm.length)));
+      if (v.auction) hint = `Versteigerung: ${v.players[v.auction.turn].name} ist mit Bieten dran.`;
       if (v.trade) hint = `Das Angebot liegt bei ${v.players[v.trade.to].name}.`;
     } else { hint = p.on ? `${p.name} ist am Zug.` : `${p.name} ist offline. ${mode === 'host' ? 'Tippe oben auf den Namen, um den Platz zu räumen.' : 'Das Spiel wartet.'}`; if (me >= 0 && !v.players[me].out) btn('mylist', 'list', 'Besitz'); }
   }
   $('mood').hidden = !v.shabbat && !v.jackpot; $('mood').textContent = [v.shabbat && '🕯️ Shabbat Rest: keine Miete, kein Kauf', v.jackpot && `Jackpot: ${v.jackpot}M`].filter(Boolean).join(' · ');
   $('hint').textContent = hint; const html = B.join(''), A = $('acts'); if (A.dataset.h !== html) { A.innerHTML = html; A.dataset.h = html; }
-  if (dlg.open) { const k = dlg.dataset.k; if (k === 'tile') tileDialog(+dlg.dataset.id); else if (k === 'houses') houses(); else if (k === 'list') playerDialog(+dlg.dataset.id); else if (k === 'debt' && v.phase !== 'debt') dlg.close(); }
-  tradeWatch(); if (!busy && my && !lock && !over && !dlg.open) ask();
+  if (dlg.open) { const k = dlg.dataset.k; if (k === 'tile') tileDialog(+dlg.dataset.id); else if (k === 'houses') houses(); else if (k === 'list') playerDialog(+dlg.dataset.id); else if (k === 'auction') { if (v.auction) auctionDialog(); else dlg.close(); } else if (k === 'debt' && v.phase !== 'debt') dlg.close(); }
+  tradeWatch(); if (!busy && v.auction && !over && (!dlg.open || dlg.dataset.k === 'tile')) auctionDialog(); if (!busy && my && !lock && !over && !dlg.open) ask();
 }
 // Fragt von selbst nach, sobald eine Entscheidung ansteht, aber nur einmal pro Zug
 function ask() {
   const v = view, p = v.players[v.cur], key = [v.round, v.cur, p.pos, v.phase, v.dice?.join(), p.tries, v.debts.length].join('|'); if (asked === key) return;
   if (v.phase === 'debt') { asked = key; debtDialog(); } else if (v.phase === 'roll' && p.held) { asked = key; jailDialog(); } else if (canOffer(p.pos)) { asked = key; tileDialog(p.pos); }
 }
-const canOffer = id => { const v = view, p = v.players[v.cur]; return v.phase === 'act' && !v.shabbat && p.pos === id && !p.held && TILES[id].price && !v.own[id]; };
+const canOffer = id => { const v = view, p = v.players[v.cur]; return v.phase === 'act' && !v.auction && v.offer === id && p.pos === id; };
 
 // ---------- Fenster ----------
 function show(kind, html, color = mode === 'local' ? view.cur : me, wide) { const old = dlg.querySelector('.list')?.scrollTop, same = dlg.dataset.k === kind; dlg.dataset.k = kind; dlg.style.setProperty('--pc', PLAYER_COLORS[color]); dlg.innerHTML = html.startsWith('<div class="pair') ? html : `<div class="panel solo ${wide ? 'big' : ''}">${html}</div>`; if (same && old) dlg.querySelector('.list').scrollTop = old; if (!dlg.open) { sfx.play('open'); dlg.showModal(); } }
 const act = (a, l, on = true, id) => `<button class="btn" data-act="${a}" ${id === undefined ? '' : `data-id="${id}"`} ${on ? '' : 'disabled'}>${l}</button>`, close = act('close', 'Schließen');
 function tileDialog(id) {
-  if (!view) return; const v = view, t = tileInfo(id, v.slot), o = v.own[id], who = v.cur, p = v.players[who], ok = mine(who) && !busy && !waiting && !v.trade && v.phase !== 'over', calm = v.phase !== 'debt'; dlg.dataset.id = id;
+  if (!view) return; const v = view, t = tileInfo(id, v.slot), o = v.own[id], who = v.cur, p = v.players[who], ok = mine(who) && !busy && !waiting && !v.trade && !v.auction && v.phase !== 'over', calm = v.phase !== 'debt'; dlg.dataset.id = id;
   if (!t.price) return show('tile', `<h2>${t.name}</h2><div class="b">${t.sub ? `<p>${t.sub}</p>` : ''}${t.amount ? `<p>Zu zahlen: ${t.amount}M</p>` : ''}${id === R.PARKING ? `<p>Im Jackpot: ${v.jackpot}M</p>` : ''}<p class="note">${t.note}</p><div class="acts">${close}</div></div>`);
   let text, B = ''; const offer = ok && canOffer(id);
-  if (offer) { text = `Möchtest du ${t.name} für ${t.price}M kaufen?`; if (!R.canBuy(v)) text += ` Dir fehlen ${t.price - p.cash}M.`; B = act('buy', 'Kaufen', R.canBuy(v)) + act('close', 'Abbrechen'); }
+  if (offer) { text = `Möchtest du ${t.name} für ${t.price}M kaufen?`; if (!R.canBuy(v)) text += ` Dir fehlen ${t.price - p.cash}M.`; B = act('buy', 'Kaufen', R.canBuy(v)) + act('auction', 'Versteigern'); }
   else {
     text = o ? `Gehört ${v.players[o.o].name}.${o.m ? ' Verpfändet, keine Miete.' : o.h === 5 ? ' Mit Command HQ.' : o.h ? ` Mit ${o.h} Bunker${o.h > 1 ? 'n' : ''}.` : ''}` : `Noch frei. Kaufpreis ${t.price}M.${v.shabbat ? ' Am Schabbat wird nicht gekauft.' : ''}`;
-    if (ok && o?.o === who) { if (calm && R.canBuild(v, who, id)) B += act('build', `${o.h === 4 ? 'HQ' : 'Bunker'} bauen −${t.cost}M`, true, id); if (R.canSell(v, who, id)) B += act('sell', `Abreißen +${t.cost / 2}M`, true, id); if (R.canMortgage(v, who, id)) B += act('mortgage', `Verpfänden +${R.mortgageValue(id)}M`, true, id); if (calm && o.m) B += act('redeem', `Auslösen −${R.redeemCost(id)}M`, R.canRedeem(v, who, id), id); }
+    if (ok && o?.o === who) { if (calm && R.canBuild(v, who, id)) B += act('build', `${o.h === 4 ? 'HQ' : 'Bunker'} bauen −${t.cost}M`, true, id); if (R.canSell(v, who, id)) B += act('sell', `Abreißen +${R.sellValue(v, id)}M`, true, id); if (R.canMortgage(v, who, id)) B += act('mortgage', `Verpfänden +${R.mortgageValue(id)}M`, true, id); if (calm && o.m) B += act('redeem', `Auslösen −${R.redeemCost(id)}M`, R.canRedeem(v, who, id), id); }
     B += close;
   }
   const n = o && !o.m ? R.groupOf(id).filter(x => v.own[x.id]?.o === o.o).length - 1 : -1, now = !o || o.m ? -1 : t.type === 'street' ? (o.h ? o.h + 1 : R.ownsGroup(v, o.o, id) ? 1 : 0) : n;
@@ -158,40 +165,47 @@ function playerDialog(i) {
   show('list', `<h2>${esc(q.name)}</h2><div class="b"><p>${TOKENS[q.tok]}, ${q.cash}M${q.imm.length ? `, ${q.imm.length}× Freikarte` : ''}</p><div class="list" style="margin-top:12px">${l.map(t => `<button class="deed" data-tile="${t.id}">${swatch(t.id)}<span>${t.name}</span><small>${state(v.own[t.id])}</small></button>`).join('') || '<p>Noch keine Grundstücke.</p>'}</div><details><summary>Spielverlauf</summary><div style="max-height:24dvh;overflow-y:auto">${v.log.map(x => `<p>${esc(x)}</p>`).join('')}</div></details><div class="acts">${mode === 'host' && i !== me && !q.on && !q.out ? `<button class="btn" data-kick="${i}">Aus dem Spiel nehmen</button>` : ''}${close}</div></div>`, i);
 }
 function houses() {
-  const v = view, who = v.cur, ok = !busy && !waiting && mine(who), l = sorted(R.owned(v, who).filter(t => t.type === 'street' && (R.ownsGroup(v, who, t.id) || v.own[t.id].h)));
-  show('houses', `<h2>Bauen</h2><div class="b"><p>Baue gleichmäßig in einer vollständigen Farbgruppe. Nach vier Bunkern folgt das Command HQ. Konto: ${v.players[who].cash}M</p><div class="list" style="margin-top:12px">${l.map(t => `<div class="deed">${swatch(t.id)}<span>${t.name}<br><small>${state(v.own[t.id]) || 'unbebaut'}, je ${t.cost}M</small></span><button class="btn" data-act="sell" data-id="${t.id}" aria-label="Abreißen auf ${t.name}" ${ok && R.canSell(v, who, t.id) ? '' : 'disabled'}>−</button><button class="btn" data-act="build" data-id="${t.id}" aria-label="Bauen auf ${t.name}" ${ok && v.phase !== 'debt' && R.canBuild(v, who, t.id) ? '' : 'disabled'}>+</button></div>`).join('')}</div><div class="acts">${act('close', 'Fertig')}</div></div>`);
+  const v = view, who = v.cur, bank = R.stock(v), ok = !busy && !waiting && !v.auction && mine(who), l = sorted(R.owned(v, who).filter(t => t.type === 'street' && (R.ownsGroup(v, who, t.id) || v.own[t.id].h)));
+  show('houses', `<h2>Bauen</h2><div class="b"><p>Baue gleichmäßig in einer vollständigen Farbgruppe. Nach vier Bunkern folgt das Command HQ. Die Bank hat noch ${bank.houses} von ${HOUSES} Bunkern und ${bank.hotels} von ${HOTELS} HQs. Konto: ${v.players[who].cash}M</p><div class="list" style="margin-top:12px">${l.map(t => `<div class="deed">${swatch(t.id)}<span>${t.name}<br><small>${state(v.own[t.id]) || 'unbebaut'}, je ${t.cost}M</small></span><button class="btn" data-act="sell" data-id="${t.id}" aria-label="Abreißen auf ${t.name}" ${ok && R.canSell(v, who, t.id) ? '' : 'disabled'}>−</button><button class="btn" data-act="build" data-id="${t.id}" aria-label="Bauen auf ${t.name}" ${ok && v.phase !== 'debt' && R.canBuild(v, who, t.id) ? '' : 'disabled'}>+</button></div>`).join('')}</div><div class="acts">${act('close', 'Fertig')}</div></div>`);
 }
 function jailDialog() { const p = view.players[view.cur]; show('jail', `<h2>Asset Holding</h2><div class="b"><p>Versuch ${p.tries + 1} von 3: Würfle einen Pasch, zahle ${R.BAIL}M Kaution oder nutze eine Freikarte.</p><div class="acts">${act('roll', 'Würfeln')}${act('bail', `${R.BAIL}M zahlen`, p.cash >= R.BAIL)}${act('imm', `Freikarte (${p.imm.length})`, p.imm.length > 0)}</div></div>`); }
 function debtDialog() { const v = view, d = v.debts[0], p = v.players[v.cur]; show('debt', `<h2>Schulden</h2><div class="b"><p>Du schuldest ${d.to === null ? 'der Bank' : esc(v.players[d.to].name)} ${d.n}M (${esc(d.why)}). Dir fehlen ${d.n - p.cash}M.</p><div class="acts">${act('mylist', 'Verpfänden')}${act('trade', 'Handeln')}${act('bankrupt', 'Bankrott')}</div></div>`); }
+
+// ---------- Versteigerung ----------
+function auctionDialog() {
+  const v = view, A = v.auction, t = TILES[A.id], q = v.players[A.turn], my = mine(A.turn) && !waiting && !busy;
+  const bids = [10, 50, 100].map(n => act('bid', `${A.bid + n}M`, my && R.canBid(v, A.turn, A.bid + n), A.bid + n)).join('');
+  show('auction', `<h2>Versteigerung</h2><div class="b"><p>${swatch(A.id)} <b>${t.name}</b>, Kaufpreis ${t.price}M</p><p class="bid">${A.by === null ? 'Noch kein Gebot' : `${A.bid}M von ${esc(v.players[A.by].name)}`}</p><p>${my ? `${esc(q.name)}, dein Gebot? Du hast ${q.cash}M.` : `${esc(q.name)} überlegt …`}</p><p class="note">Noch dabei: ${A.in.map(i => esc(v.players[i].name)).join(', ')}</p>${my ? `<div class="acts">${bids}${act('pass', 'Aussteigen')}</div>` : ''}</div>`, A.turn);
+}
 
 // ---------- Handel ----------
 let draft = null, seenTrade = false;
 function tradeDialog() {
   const from = view.cur, others = view.players.filter(p => !p.out && p.id !== from); draft ??= { to: others[0].id }; if (!others.some(o => o.id === draft.to)) draft.to = others[0].id;
-  const col = (p, k, cashK, label) => { const l = sorted(R.owned(view, p).filter(t => R.canTradeTile(view, p, t.id))); return `<div><h4>${label}</h4><div class="list">${l.map(t => `<label><input type="checkbox" data-k="${k}" value="${t.id}">${swatch(t.id)}${t.name}${view.own[t.id].m ? ' (Pfand)' : ''}</label>`).join('') || 'Keine tauschbaren Felder'}</div><label class="cashrow">Geld (max. ${view.players[p].cash}M)<input type="number" inputmode="numeric" min="0" max="${view.players[p].cash}" value="0" data-k="${cashK}"></label></div>`; };
+  const col = (p, k, cashK, label) => { const l = sorted(R.owned(view, p).filter(t => R.canTradeTile(view, p, t.id))); return `<div><h4>${label}</h4><div class="list">${l.map(t => `<label><input type="checkbox" data-k="${k}" value="${t.id}">${swatch(t.id)}${t.name}${view.own[t.id].m ? ` (Pfand, ${R.interest(t.id)}M Zinsen)` : ''}</label>`).join('') + view.players[p].imm.map(() => `<label><input type="checkbox" data-k="${k}Card">Freikarte</label>`).join('') || 'Nichts zum Tauschen'}</div><label class="cashrow">Geld (max. ${view.players[p].cash}M)<input type="number" inputmode="numeric" step="10" min="0" max="${view.players[p].cash}" value="0" data-k="${cashK}"></label></div>`; };
   show('trade', `<h2>Handeln</h2><div class="b"><select id="tr-to" aria-label="Handelspartner">${others.map(o => `<option value="${o.id}" ${o.id === draft.to ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select><div class="tr">${col(from, 'give', 'pay', 'Du gibst')}${col(draft.to, 'get', 'ask', 'Du bekommst')}</div><div class="acts">${act('offer', 'Anbieten')}${act('close', 'Abbrechen')}</div></div>`, undefined, true);
 }
 function sendOffer() {
-  const ids = k => [...dlg.querySelectorAll(`[data-k=${k}]:checked`)].map(x => +x.value), num = k => Math.max(0, Math.floor(+dlg.querySelector(`[data-k=${k}]`).value || 0));
-  const deal = { to: draft.to, give: ids('give'), get: ids('get'), pay: num('pay'), ask: num('ask') };
-  if (!R.tradeValid(view, view.cur, deal)) return toast(deal.give.length + deal.get.length ? 'So viel Geld ist nicht da.' : 'Wähle mindestens ein Feld aus.', true);
+  const ids = k => [...dlg.querySelectorAll(`[data-k=${k}]:checked`)].map(x => +x.value), num = k => Math.max(0, Math.floor((+dlg.querySelector(`[data-k=${k}]`).value || 0) / 10) * 10), cards = k => dlg.querySelectorAll(`[data-k=${k}Card]:checked`).length;
+  const deal = { to: draft.to, give: ids('give'), get: ids('get'), pay: num('pay'), ask: num('ask'), gc: cards('give'), rc: cards('get') };
+  if (!R.tradeValid(view, view.cur, deal)) return toast(deal.give.length + deal.get.length + deal.gc + deal.rc ? 'So viel Geld ist nicht da.' : 'Wähle mindestens ein Feld oder eine Freikarte aus.', true);
   dlg.close(); send({ t: 'trade', deal });
 }
 function tradeWatch() {
   const d = view.trade; if (!d || busy) { if (!d && seenTrade) { seenTrade = false; if (dlg.open && dlg.dataset.k === 'offer') dlg.close(); } return; }
   if (seenTrade) return; const answer = mine(d.to), owner = mine(d.from); if (!answer && !owner) return; seenTrade = true;
-  const list = (ids, n) => `<ul>${ids.map(i => `<li>${swatch(i)}${TILES[i].name}</li>`).join('')}${n ? `<li><b>${n}M</b></li>` : ''}${!ids.length && !n ? '<li>nichts</li>' : ''}</ul>`, A = esc(view.players[d.from].name), Z = esc(view.players[d.to].name);
-  show('offer', `<h2>${answer ? `Angebot an ${Z}` : 'Angebot gesendet'}</h2><div class="b"><div class="tr" style="margin-top:0"><div><h4>${A} gibt</h4>${list(d.give, d.pay)}</div><div><h4>${Z} gibt</h4>${list(d.get, d.ask)}</div></div><div class="acts">${answer ? act('yes', 'Annehmen') + act('no', 'Ablehnen') : act('cancel', 'Zurückziehen')}</div></div>`, answer ? d.to : d.from);
+  const list = (ids, n, c) => `<ul>${ids.map(i => `<li>${swatch(i)}${TILES[i].name}</li>`).join('')}${c ? `<li>${c}× Freikarte</li>` : ''}${n ? `<li><b>${n}M</b></li>` : ''}${!ids.length && !n && !c ? '<li>nichts</li>' : ''}</ul>`, A = esc(view.players[d.from].name), Z = esc(view.players[d.to].name);
+  show('offer', `<h2>${answer ? `Angebot an ${Z}` : 'Angebot gesendet'}</h2><div class="b"><div class="tr" style="margin-top:0"><div><h4>${A} gibt</h4>${list(d.give, d.pay, d.gc)}</div><div><h4>${Z} gibt</h4>${list(d.get, d.ask, d.rc)}</div></div><div class="acts">${answer ? act('yes', 'Annehmen') + act('no', 'Ablehnen') : act('cancel', 'Zurückziehen')}</div></div>`, answer ? d.to : d.from);
 }
 
 // ---------- Eingaben ----------
 document.addEventListener('pointerdown', sfx.unlock); document.addEventListener('keydown', sfx.unlock); document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (e.target === dlg && dlg.dataset.k !== 'offer') dlg.close(); if (!b || !view) return;
+  const b = e.target.closest('button'); if (e.target === dlg && !['offer', 'auction'].includes(dlg.dataset.k)) dlg.close(); if (!b || !view) return;
   const a = b.dataset.act, id = b.dataset.id !== undefined ? +b.dataset.id : undefined;
   if (b.dataset.tile) tileDialog(+b.dataset.tile); else if (b.dataset.player) playerDialog(+b.dataset.player);
   else if (b.dataset.kick) { const i = +b.dataset.kick; confirmDlg(`${view.players[i].name} aus dem Spiel nehmen? Der Besitz geht an die Bank.`, 'Entfernen', () => applyAction(-1, { t: 'retire', p: i })); }
   else if (a === 'card') world.cardDone?.(); else if (a === 'close') dlg.close(); else if (a === 'trade') tradeDialog(); else if (a === 'offer') sendOffer();
-  else if (a === 'mylist') playerDialog(mode === 'local' ? view.cur : me); else if (a === 'houses') houses(); else if (a === 'jail') jailDialog(); else if (a === 'debt') debtDialog();
+  else if (a === 'mylist') playerDialog(mode === 'local' ? view.cur : me); else if (a === 'houses') houses(); else if (a === 'jail') jailDialog(); else if (a === 'debt') debtDialog(); else if (a === 'offered') tileDialog(view.offer); else if (a === 'bid') send({ t: 'bid', n: id }); else if (a === 'pass') send({ t: 'pass' });
   else if (a === 'yes' || a === 'no') { dlg.close(); send({ t: 'reply', yes: a === 'yes' }); } else if (a === 'lobby') location.href = location.pathname;
   else if (a === 'bankrupt') confirmDlg('Wirklich Bankrott erklären? Damit scheidest du aus.', 'Bankrott erklären', () => send({ t: 'bankrupt' }));
   else if (a === 'confirm') { const f = pending; pending = null; dlg.close(); f?.(); }
@@ -204,7 +218,7 @@ document.addEventListener('click', e => { const b = e.target.closest('button, su
 document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('button:not(:disabled)'); if (b && !b.contains(e.relatedTarget)) sfx.play('hover'); });
 document.addEventListener('change', e => { if (e.target.matches('select, input[type=checkbox]')) sfx.play('select'); });
 dlg.addEventListener('close', () => sfx.play('close'));
-dlg.addEventListener('cancel', e => { if (dlg.dataset.k === 'offer') e.preventDefault(); });
+dlg.addEventListener('cancel', e => { if (['offer', 'auction'].includes(dlg.dataset.k)) e.preventDefault(); });
 dlg.addEventListener('change', e => { if (e.target.id === 'tr-to') { draft.to = +e.target.value; tradeDialog(); } });
 const tool = (el, ic, l) => { el.innerHTML = svg(ic); el.setAttribute('aria-label', l); el.title = l; };
 const soundUi = () => { const off = sfx.isMuted(); tool($('sound'), off ? 'mute' : 'sound', 'Ton und Lautstärke'); $('mute').textContent = off ? 'Ton an' : 'Ton aus'; $('mute').setAttribute('aria-pressed', off); $('vol').value = off ? 0 : Math.round(sfx.volume() * 100); }, soundBox = on => { $('soundbox').hidden = !on; $('sound').setAttribute('aria-expanded', on); };

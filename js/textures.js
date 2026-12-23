@@ -1,6 +1,6 @@
 // Zeichnet Brett, Karten, Geld und Oberflächen als Canvas-Texturen.
 import * as THREE from 'three';
-import { TILES, COLORS, DECKS, fxText } from './data.js';
+import { TILES, COLORS, DECKS, fxText, GO_CASH, STATION_RENT } from './data.js';
 export const FONT = 'Jost, "Century Gothic", "Futura", sans-serif';
 export const INK = '#15181a', MINT = '#c3e0d0';
 
@@ -94,7 +94,7 @@ export function cornerCanvas(t) {
     g.fillStyle = MINT; g.fillRect(0, 0, W, W); g.fillStyle = INK; g.lineJoin = 'round';
     const tilt = f => { g.save(); g.translate(W / 2, W / 2); g.rotate(-Math.PI / 4); f(); g.restore(); };
     if (t.type === 'go') {
-      tilt(() => { fit(g, 'BEGIN THE OPERATION +200M', 0, -178, 380, 110, 46); g.font = `600 250px ${FONT}`; g.fillText('GO', 0, 10); });
+      tilt(() => { fit(g, `BEGIN THE OPERATION +${GO_CASH}M`, 0, -178, 380, 110, 46); g.font = `600 250px ${FONT}`; g.fillText('GO', 0, 10); });
       g.fillStyle = '#d8202f'; g.strokeStyle = INK; g.lineWidth = 6; poly(g, [[44, 562], [136, 510], [136, 545], [560, 545], [592, 520], [592, 604], [560, 579], [136, 579], [136, 614]]); g.fill(); g.stroke();
     } else if (t.type === 'jail') {
       g.fillStyle = '#e8842a'; g.fillRect(190, 0, 450, 450); g.strokeStyle = INK; g.lineWidth = 7; g.strokeRect(190, 0, 450, 450);
@@ -150,18 +150,18 @@ export const deedCanvas = (id, now = -1) => canvas(600, 1000, (g, W, H) => {
     rows.push(['Miete', `${t.rents[0]}M`], ['Miete mit Farbgruppe', `${t.rents[0] * 2}M`], ...[1, 2, 3, 4].map(h => ['Miete mit', `${t.rents[h]}M`, h]), ['Miete mit', `${t.rents[5]}M`, 5]); y = 312;
   } else {
     icon(g, t.type === 'station' ? 'train' : t.icon, W / 2, 190, 1.35); g.fillStyle = INK; fit(g, t.name.toUpperCase(), W / 2, 408, W - 110, 130, 50, { weight: 600 });
-    if (t.type === 'station') rows.push(['Miete', '25M'], ['mit 2 Stationen', '50M'], ['mit 3 Stationen', '100M'], ['mit 4 Stationen', '200M']); else rows.push(['Miete mit 1 Werk', '4 × Wurf'], ['Miete mit 2 Werken', '10 × Wurf']); y = 540;
+    if (t.type === 'station') rows.push(...STATION_RENT.map((r, i) => [i ? `mit ${i + 1} Stationen` : 'Miete', `${r}M`])); else rows.push(['Miete mit 1 Werk', '5,2 × Wurf'], ['Miete mit 2 Werken', '13 × Wurf']); y = 540;
   }
   g.textBaseline = 'middle';
   rows.forEach(([a, b, h], i) => { if (i === now) { g.fillStyle = '#ffe07a'; g.fillRect(40, y - 30, W - 80, 60); } g.fillStyle = INK; g.font = `400 36px ${FONT}`; g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); if (h) houseIcon(g, 246, y, h === 5 ? '#d8202f' : '#3faa35', h < 5 ? h : ''); y += 62; });
   g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(56, y - 8); g.lineTo(W - 56, y - 8); g.stroke(); y += 34;
-  const foot = t.type === 'street' ? [['Bunker kosten', `je ${t.cost}M`], ['Command HQ kostet', `${t.cost}M`]] : []; foot.push(['Pfandwert', `${t.price / 2}M`]);
+  const foot = t.type === 'street' ? [['Bunker kosten', `je ${t.cost}M`], ['Command HQ kostet', `${t.cost}M`]] : []; foot.push(['Pfandwert', `${t.mort}M`]);
   g.fillStyle = INK; g.font = `400 36px ${FONT}`; for (const [a, b] of foot) { g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); y += 54; }
   g.font = `400 20px ${FONT}`; g.textAlign = 'center'; const m = g.measureText('OPERATION TEL AVIV').width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - m / 2 - 12, H - 40, m + 24, 24); g.fillStyle = INK; g.fillText('OPERATION TEL AVIV', W / 2, H - 28);
 });
 export const deedBack = id => canvas(600, 1000, (g, W, H) => { // Rückseite: verpfändet
   g.fillStyle = '#eceaf3'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = '#b3202c'; g.lineWidth = 5; g.strokeRect(28, 28, W - 56, H - 56);
-  fit(g, TILES[id].name.toUpperCase(), W / 2, 250, W - 120, 200, 60, { weight: 600 }); fit(g, 'VERPFÄNDET', W / 2, 520, W - 120, 100, 76, { weight: 600 }); fit(g, `für ${TILES[id].price / 2}M`, W / 2, 640, W - 120, 80, 54);
+  fit(g, TILES[id].name.toUpperCase(), W / 2, 250, W - 120, 200, 60, { weight: 600 }); fit(g, 'VERPFÄNDET', W / 2, 520, W - 120, 100, 76, { weight: 600 }); fit(g, `für ${TILES[id].mort}M`, W / 2, 640, W - 120, 80, 54);
 });
 
 // ---------- Ereigniskarten ----------
@@ -213,10 +213,10 @@ export const noteCanvas = i => canvas(256, 540, (g, W, H) => { // hochkant, Zahl
 });
 
 // ---------- Oberflächen ----------
-export const woodCanvas = () => canvas(1024, 1024, (g, W) => { // dunkle Tischplatte
-  const q = rngOf(12); g.fillStyle = '#3a1c12'; g.fillRect(0, 0, W, W);
-  for (let i = 0; i < 420; i++) { const y = q() * W, a = 20 + q() * 50; g.strokeStyle = q() < .55 ? `rgba(16,5,2,${.04 + q() * .09})` : `rgba(110,54,34,${.03 + q() * .07})`; g.lineWidth = 2 + q() * 16; for (const o of [-W, 0, W]) { g.beginPath(); g.moveTo(0, y + o); g.bezierCurveTo(W * .3, y + o + a, W * .6, y + o - a, W, y + o); g.stroke(); } }
-});
-export const floorCanvas = () => canvas(1024, 1024, (g, W) => { // Parkett in Orange- und Brauntönen
-  const q = rngOf(8), n = 14, h = W / n; for (let r = 0; r < n; r++) { let x = -q() * 260; while (x < W) { const l = 170 + q() * 260; g.fillStyle = `hsl(${20 + q() * 12} ${48 + q() * 18}% ${28 + q() * 24}%)`; g.fillRect(x, r * h, l, h); for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(${q() < .5 ? '40,16,4' : '240,180,110'},${.05 + q() * .1})`; g.fillRect(x, r * h + q() * h, l, 1 + q() * 4); } g.fillStyle = 'rgba(25,10,3,.55)'; g.fillRect(x, r * h, 2, h); x += l; } g.fillStyle = 'rgba(25,10,3,.45)'; g.fillRect(0, r * h, W, 2); }
+export const stoneCanvas = () => canvas(1024, 1024, (g, W) => { // heller, polierter Steinboden in großen Platten
+  const q = rngOf(8), n = 2, h = W / n; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    g.save(); g.beginPath(); g.rect(c * h, r * h, h, h); g.clip(); g.fillStyle = `hsl(210 8% ${80 + q() * 4}%)`; g.fillRect(c * h, r * h, h, h);
+    for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(${q() < .5 ? '255,255,255' : '120,130,140'},${.05 + q() * .12})`; g.lineWidth = 1 + q() * 7; let x = c * h + q() * h, y = r * h - 20; g.beginPath(); g.moveTo(x, y); while (y < (r + 1) * h) { x += (q() - .4) * 90; y += 30 + q() * 60; g.lineTo(x, y); } g.stroke(); } g.restore();
+    g.strokeStyle = 'rgba(110,120,130,.55)'; g.lineWidth = 3; g.strokeRect(c * h, r * h, h, h);
+  }
 });

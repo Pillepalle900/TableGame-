@@ -1,4 +1,4 @@
-// Alle Geräusche entstehen live in der Web Audio API, es gibt keine Audiodateien.
+// Geräusche entstehen live in der Web Audio API; nur die zwei Musikstücke bei Zahlungen sind Dateien.
 const mem = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* privater Modus */ } } };
 let ctx, out, wet, buf, muted = mem.get('mute') === '1', vol = Math.min(1, Math.max(0, +(mem.get('vol') ?? .7) || 0));
 const last = {};
@@ -21,7 +21,7 @@ export function connect(c) {
 export function unlock() {
   if (!ctx) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    connect(new AC()); ambience();
+    connect(new AC()); ambience(); loadClips();
     document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
   }
   if (ctx.state !== 'running') ctx.resume();
@@ -32,6 +32,20 @@ function ambience() {
   s.buffer = buf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 480; g.gain.value = .022; lfo.frequency.value = .11; amt.gain.value = .013;
   lfo.connect(amt).connect(g.gain); s.connect(f).connect(g).connect(out); s.start(); lfo.start();
 }
+
+// ---------- Musik bei Zahlungen ----------
+export const CLIPS = { payPlayer: 'geld-zu-anderem-spieler', payBank: 'geldabzug' };
+const clips = {}; let song = null;
+const loadClips = () => Object.entries(CLIPS).forEach(([k, f]) => fetch(new URL(`../sounds/${f}.mp3`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(b => { clips[k] = b; }).catch(e => console.warn('Musik fehlt:', e)));
+// Läuft im Hintergrund weiter, während das Spiel weitergeht. Ein neues Stück blendet das alte aus.
+export function music(name) {
+  if (!clips[name] || ctx.state !== 'running' || isMuted()) return;
+  if (song?.name === name && ctx.currentTime - song.at < 6) return; // mehrere Zahlungen auf einmal: nicht stottern
+  stopMusic(.4); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = clips[name]; g.gain.value = .6; s.connect(g).connect(out); s.start();
+  const me = song = { name, at: ctx.currentTime, s, g }; s.onended = () => { if (song === me) song = null; };
+}
+export function stopMusic(fade = 1.2) { if (!song) return; const { s, g } = song, t = ctx.currentTime; song = null; g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); s.stop(t + fade + .05); }
+export const playing = () => song?.name ?? null;
 
 // ---------- Bausteine ----------
 function tone(f0, f1, dur, v, type = 'sine', at = 0, attack = .008) {
@@ -110,6 +124,8 @@ export const FX = {
   offer: () => { paper(0, .2); seq([69, 74, 73], .12, (n, t) => pluck(n, t, .13), .1); },
   deal: () => { noise(700, .07, .5, 1); noise(760, .07, .4, 1, .11); seq([64, 69, 73, 76], .08, (n, t) => pluck(n, t, .16, .5), .2); },
   reject: () => { tone(220, 196, .16, .2, 'triangle'); tone(175, 147, .32, .2, 'triangle', .17); },
+  bid: () => { wood(0, .3, 320); pluck(76, .05, .14); pluck(81, .12, .12); },
+  gavel: () => { for (const t of [0, .28, .56]) { wood(t, .6, 150); noise(1800, .05, .4, 2, t); } },
   cancel: () => { noise(3000, .2, .2, .8, 0, 900); },
   // Spielverlauf
   turn: () => { bell(74, 0, .1, .7); bell(81, .1, .12, .9); },
