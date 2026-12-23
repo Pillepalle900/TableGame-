@@ -2,6 +2,7 @@
 // zurück kommen Ereignisse für die Animation, oder null, wenn der Zug nicht erlaubt ist.
 import { TILES, CARDS, DECKS, tileInfo, START_CASH, GO_CASH, BAIL, STATION_RENT, HOUSES, HOTELS } from './data.js';
 import * as M from './market.js';
+import { newShow, stepShow } from './moments.js';
 
 export { BAIL };
 export const HQ = 5, PARKING = 20;
@@ -21,9 +22,9 @@ export function newGame(names, rng = Math.random, toks = []) {
     own: {}, cur: 0, phase: 'roll', dice: null, doubles: 0, again: false, debts: [], trade: null,
     slot: 'doubt', round: 1, winner: null, jackpot: 0, shabbat: false, lastEvent: null, lastRound: 0,
     offer: null, auction: null, estate: [], // offenes Kaufangebot, laufende Versteigerung, Nachlass für die Bank
-    log: [`Operation gestartet. Jeder erhält ${START_CASH}M.`],
+    log: [`Operation gestartet. Jeder erhält ${START_CASH}$.`],
     decks: { chest: shuffle(CARDS.chest.length, rng), chance: shuffle(CARDS.chance.length, rng) },
-    market: M.newMarket(rng),
+    market: M.newMarket(rng), show: newShow(rng),
   };
 }
 
@@ -31,7 +32,7 @@ export function newGame(names, rng = Math.random, toks = []) {
 export function upgrade(S) {
   S.jackpot ??= 0; S.shabbat ??= false; S.lastEvent ??= null; S.lastRound ??= 0; S.offer ??= null; S.auction ??= null; S.estate ??= [];
   for (const p of S.players) { p.luck ??= false; p.aura ??= false; p.stocks ??= {}; }
-  S.market ??= M.newMarket();
+  S.market ??= M.newMarket(); S.show ??= newShow();
   for (const k of Object.keys(CARDS)) CARDS[k].forEach((_, i) => { if (!S.decks[k].includes(i)) S.decks[k].push(i); });
   return S;
 }
@@ -126,20 +127,22 @@ export function act(S, who, a, rng = Math.random) {
   }
 
   function settle() {
+    const tight = S.phase === 'debt';
     while (S.debts.length && P(S.cur).cash >= S.debts[0].n) {
       const d = S.debts.shift();
-      note(`${P(S.cur).name} zahlt ${d.n}M${d.to !== null ? ` an ${P(d.to).name}` : ''}: ${d.why}`);
+      note(`${P(S.cur).name} zahlt ${d.n}$${d.to !== null ? ` an ${P(d.to).name}` : ''}: ${d.why}`);
       ev.push({ t: 'pay', from: S.cur, to: d.to, n: d.n });
       cash(S.cur, -d.n);
       if (d.to !== null) cash(d.to, d.n);
-      log(`${P(S.cur).name} zahlt ${d.n}M${d.to !== null ? ` an ${P(d.to).name}` : ''} (${d.why}).`);
+      log(`${P(S.cur).name} zahlt ${d.n}$${d.to !== null ? ` an ${P(d.to).name}` : ''} (${d.why}).`);
     }
     S.phase = S.debts.length ? 'debt' : 'act';
+    if (tight && !S.debts.length) ev.push({ t: 'saved', p: S.cur }); // gerade noch bezahlt
   }
-  function hold(why) {
+  function hold(why, streak) {
     const p = P(S.cur);
     note(`${p.name} muss ins Asset Holding.`);
-    ev.push({ t: 'jail', p: S.cur, from: p.pos });
+    ev.push({ t: 'jail', p: S.cur, from: p.pos, streak: !!streak });
     Object.assign(p, { pos: 10, held: true, tries: 0 });
     S.again = false; S.doubles = 0;
     log(`${p.name} kommt ins Asset Holding (${why}).`);
@@ -148,12 +151,12 @@ export function act(S, who, a, rng = Math.random) {
     const p = P(S.cur), from = p.pos;
     ev.push({ t: 'move', p: S.cur, from, to, back: !!back });
     p.pos = to;
-    if (!back && to < from) { ev.push({ t: 'go', p: S.cur }); note(`${p.name} erhält ${GO_CASH}M beim Überqueren von GO.`); ev.push({ t: 'pay', from: null, to: S.cur, n: GO_CASH }); cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}M.`); dividend(); }
+    if (!back && to < from) { ev.push({ t: 'go', p: S.cur }); note(`${p.name} erhält ${GO_CASH}$ beim Überqueren von GO.`); ev.push({ t: 'pay', from: null, to: S.cur, n: GO_CASH }); cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}$.`); dividend(); }
     land(special);
   }
   function dividend() {
     const l = M.dividends(P(S.cur)), n = l.reduce((a, [, x]) => a + x, 0); if (!n) return;
-    ev.push({ t: 'dividend', p: S.cur, n, from: l.map(x => x[0]) }); cash(S.cur, n); log(`${P(S.cur).name} erhält ${n}M Dividende.`);
+    ev.push({ t: 'dividend', p: S.cur, n, from: l.map(x => x[0]) }); cash(S.cur, n); log(`${P(S.cur).name} erhält ${n}$ Dividende.`);
   }
   const buildings = i => owned(S, i).reduce((r, t) => { const h = S.own[t.id].h; h === HQ ? r[1]++ : r[0] += h; return r; }, [0, 0]);
 
@@ -172,9 +175,9 @@ export function act(S, who, a, rng = Math.random) {
     if (t.type === 'chest' || t.type === 'chance') return draw(t.type);
     if (t.type === 'parking' && S.jackpot > 0) {
       const n = S.jackpot; S.jackpot = 0;
-      note(`Jackpot! ${p.name} räumt ${n}M aus der No Questions Zone ab.`);
+      note(`Jackpot! ${p.name} räumt ${n}$ aus der No Questions Zone ab.`);
       ev.push({ t: 'jackpot', p: S.cur, n }); cash(S.cur, n);
-      log(`${p.name} knackt den Jackpot: +${n}M.`);
+      log(`${p.name} knackt den Jackpot: +${n}$.`);
       return;
     }
     const o = S.own[p.pos];
@@ -225,7 +228,7 @@ export function act(S, who, a, rng = Math.random) {
       const n = gather(guests.map(p => [p.id, Math.round(p.cash * GIFT)]), 'pot');
       guests.forEach(p => { p.luck = true; });
       ev.push({ t: 'luck', who: guests.map(p => p.id) });
-      log(`Bar Mitzvah Season: ${n}M wandern in den Jackpot, jeder bekommt einen Extrawurf.`);
+      log(`Bar Mitzvah Season: ${n}$ wandern in den Jackpot, jeder bekommt einen Extrawurf.`);
     }
   }
   function nextTurn() {
@@ -236,6 +239,7 @@ export function act(S, who, a, rng = Math.random) {
     } while (P(n).out);
     P(n).aura = false; // hält genau einen Umlauf
     Object.assign(S, { cur: n, phase: 'roll', again: false, doubles: 0, trade: null, debts: [], offer: null });
+    const scene = stepShow(S.show, rng, !ev.some(e => ['shabbat', 'mitzvah', 'bankrupt'].includes(e.t))); if (scene) ev.push({ t: 'scene', k: scene });
     ev.push({ t: 'turn', p: n });
     // Die Börse läuft neben dem Brett her und kennt nur die Zahl der Züge.
     const news = M.step(S.market, S.round, S.players.filter(p => !p.out).length, rng); if (news) ev.push({ t: 'news', n: news });
@@ -269,7 +273,7 @@ export function act(S, who, a, rng = Math.random) {
     const { id, bid, by } = S.auction; S.auction = null;
     if (by === null) { ev.push({ t: 'unsold', id }); log(`${TILES[id].name} bleibt bei der Bank.`); return; }
     cash(by, -bid); S.own[id] = { o: by, h: 0, m: false };
-    ev.push({ t: 'sold', p: by, id, n: bid }); log(`${P(by).name} ersteigert ${TILES[id].name} für ${bid}M.`);
+    ev.push({ t: 'sold', p: by, id, n: bid }); log(`${P(by).name} ersteigert ${TILES[id].name} für ${bid}$.`);
   }
   // Felder eines an die Bank Bankrotten kommen nacheinander unter den Hammer.
   function settleEstate() {
@@ -287,7 +291,7 @@ export function act(S, who, a, rng = Math.random) {
       if (p.cash > 0) cash(to, p.cash);
       P(to).imm.push(...p.imm);
       const fee = Math.min(P(to).cash, fees(S, TILES.filter(t => S.own[t.id]?.o === to && !before.has(t.id)).map(t => t.id)));
-      if (fee) { cash(to, -fee); log(`${P(to).name} zahlt ${fee}M Zinsen auf übernommene Pfandfelder.`); }
+      if (fee) { cash(to, -fee); log(`${P(to).name} zahlt ${fee}$ Zinsen auf übernommene Pfandfelder.`); }
     }
     Object.assign(p, { cash: 0, out: true, imm: [], stocks: {}, held: false, luck: false, aura: false });
     ev.push({ t: 'bankrupt', p: i });
@@ -319,7 +323,7 @@ export function act(S, who, a, rng = Math.random) {
     if (a.px !== S.market.px[s]) return [{ t: 'requote', p: who }]; // Kurs hat sich seit der Anzeige bewegt
     if (!canOrder(S, who, s, n)) return null;
     const c = M.trade(S.market, p, s, n); p.cash += c; ev.push({ t: 'stock', p: who, s, n, c, own: p.stocks[s] ?? null });
-    log(`${p.name} ${n > 0 ? 'kauft' : 'verkauft'} ${Math.abs(n)} × ${s} für ${Math.abs(c)}M.`);
+    log(`${p.name} ${n > 0 ? 'kauft' : 'verkauft'} ${Math.abs(n)} × ${s} für ${Math.abs(c)}$.`);
     if (S.phase === 'debt' && who === S.cur) settle();
     return ev;
   }
@@ -329,7 +333,7 @@ export function act(S, who, a, rng = Math.random) {
     if (a.t === 'pass') { leave(who); skipBroke(); }
     else {
       if (!canBid(S, who, a.n)) return null;
-      A.bid = a.n; A.by = who; ev.push({ t: 'bid', p: who, n: a.n }); log(`${P(who).name} bietet ${a.n}M.`);
+      A.bid = a.n; A.by = who; ev.push({ t: 'bid', p: who, n: a.n }); log(`${P(who).name} bietet ${a.n}$.`);
       if (!finished(A)) nextBidder(who);
       skipBroke();
     }
@@ -348,7 +352,7 @@ export function act(S, who, a, rng = Math.random) {
     d.give.forEach(i => { S.own[i].o = d.to; });
     d.get.forEach(i => { S.own[i].o = d.from; });
     if (d.pay !== d.ask) { const n = d.pay - d.ask; ev.push({ t: 'pay', from: n > 0 ? d.from : d.to, to: n > 0 ? d.to : d.from, n: Math.abs(n) }); cash(d.from, d.ask - d.pay); cash(d.to, d.pay - d.ask); }
-    fee.forEach(([i, n]) => { if (n) { cash(i, -n); log(`${P(i).name} zahlt ${n}M Zinsen für übernommene Pfandfelder.`); } });
+    fee.forEach(([i, n]) => { if (n) { cash(i, -n); log(`${P(i).name} zahlt ${n}$ Zinsen für übernommene Pfandfelder.`); } });
     log(`Deal! ${P(d.from).name} und ${P(d.to).name} tauschen.`);
     ev.push({ t: 'deal', from: d.from, to: d.to, ids: [...d.give, ...d.get] });
     if (S.phase === 'debt') settle();
@@ -371,10 +375,10 @@ export function act(S, who, a, rng = Math.random) {
       if (p.held) {
         if (!dbl && ++p.tries < 3) { note(`Kein Pasch. ${p.name} bleibt im Asset Holding.`); S.phase = 'act'; return ev; }
         if (!dbl) charge(null, BAIL, 'Kaution');
+        ev.push({ t: 'free', p: who, close: dbl && p.tries === 2 }); // Pasch im letzten Versuch
         p.held = false; p.tries = 0;
-        ev.push({ t: 'free', p: who });
         go(to);
-      } else if (dbl && ++S.doubles === 3) hold('3× Pasch');
+      } else if (dbl && ++S.doubles === 3) hold('3× Pasch', true);
       else { if (!dbl) S.doubles = 0; S.again = dbl; go(to); }
       // Extrawurf der Bar Mitzvah: erst nach den Paschwürfen, in Haft bleibt er aufgespart
       if (p.luck && !p.held && !S.again) { p.luck = false; S.again = 'luck'; log(`${p.name} hat einen Extrawurf.`); }
@@ -385,7 +389,7 @@ export function act(S, who, a, rng = Math.random) {
       if (S.phase !== 'roll' || !p.held || p.cash < BAIL) return null;
       ev.push({ t: 'pay', from: who, to: null, n: BAIL }); cash(who, -BAIL); p.held = false; p.tries = 0;
       ev.push({ t: 'free', p: who });
-      log(`${p.name} zahlt ${BAIL}M Kaution.`);
+      log(`${p.name} zahlt ${BAIL}$ Kaution.`);
       return ev;
     case 'imm':
       if (S.phase !== 'roll' || !p.held || !p.imm.length) return null;
@@ -398,7 +402,7 @@ export function act(S, who, a, rng = Math.random) {
       cash(who, -TILES[p.pos].price);
       S.own[p.pos] = { o: who, h: 0, m: false }; S.offer = null;
       ev.push({ t: 'buy', p: who, id: p.pos });
-      log(`${p.name} kauft ${TILES[p.pos].name} für ${TILES[p.pos].price}M.`);
+      log(`${p.name} kauft ${TILES[p.pos].name} für ${TILES[p.pos].price}$.`);
       return ev;
     case 'auction':
       if (S.phase !== 'act' || S.offer === null) return null;

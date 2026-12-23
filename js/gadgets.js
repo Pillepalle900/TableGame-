@@ -51,6 +51,8 @@ let kit; function parts() {
     glow: texture(canvas(128, 256, g => { g.filter = 'blur(16px)'; g.fillStyle = '#cfe6ff'; g.fillRect(36, 56, 56, 144); })),
     off: screen((g, W) => { txt(g, '20:26', W / 2, 130, 58, '#5b6877', 'center', 500); }),
     news: screen((g, W) => { const r = g.createLinearGradient(0, 0, 0, 520); r.addColorStop(0, '#2b5c8f'); r.addColorStop(1, '#14263c'); g.fillStyle = r; g.fillRect(0, 0, W, 520); txt(g, '20:26', W / 2, 120, 62, '#fff', 'center', 500); g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.roundRect(16, 200, W - 32, 96, 16); g.fill(); txt(g, 'NEWS', 34, 226, 22, '#1b2a3a', 'left', 600); g.fillStyle = '#6b7a8a'; g.fillRect(34, 246, 180, 9); g.fillRect(34, 266, 130, 9); }),
+    dm: screen((g, W) => { const r = g.createLinearGradient(0, 0, 0, 520); r.addColorStop(0, '#5a3d8f'); r.addColorStop(1, '#1d1433'); g.fillStyle = r; g.fillRect(0, 0, W, 520); txt(g, '20:26', W / 2, 120, 62, '#fff', 'center', 500); g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.roundRect(58, 206, W - 116, 84, 26); g.fill(); g.beginPath(); g.moveTo(84, 284); g.lineTo(84, 316); g.lineTo(116, 286); g.fill(); g.fillStyle = '#5a3d8f'; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(98 + i * 30, 248, 9, 0, 7); g.fill(); } }),
+    chat: screen((g, W) => { [[0, 120, 70], [1, 150, 128], [0, 96, 186], [1, 128, 244]].forEach(([me, w, y]) => { g.fillStyle = me ? '#6f4fb3' : '#263445'; g.beginPath(); g.roundRect(me ? W - 18 - w : 18, y, w, 42, 16); g.fill(); }); g.fillStyle = '#1a2431'; g.fillRect(0, 330, W, 190); g.fillStyle = '#3a4a5e'; for (let r = 0; r < 4; r++) for (let k = 0; k < 9; k++) g.fillRect(12 + k * 26, 344 + r * 42, 21, 32); }),
     app: screen((g, W) => { for (let i = 0; i < 7; i++) { const y = 64 + i * 62, c = i % 3 === 1 ? DOWN : UP; g.fillStyle = '#e7edf4'; g.fillRect(18, y, 44, 12); g.fillStyle = '#5f6d7d'; g.fillRect(18, y + 20, 60, 8); line(g, Array.from({ length: 9 }, (_, k) => q(i * 9 + k) + k * (c === UP ? .12 : -.12)), 96, y, 78, 28, c, 4); g.fillStyle = c; g.fillRect(190, y + 6, 48, 16); } g.fillStyle = '#1a2431'; g.fillRect(0, 474, W, 46); }),
   };
   return kit;
@@ -61,14 +63,15 @@ export class Handset {
     this.root = new THREE.Group(); this.root.scale.setScalar(1.15); this.body = new THREE.Group(); this.root.add(this.body); this.mat = new THREE.MeshBasicMaterial({ map: K.off, toneMapped: false }); this.mat.color.setScalar(.7);
     add(K.body, std({ color, roughness: .34, metalness: .45 })).castShadow = true; this.face = add(K.face, this.mat, 0, 0, PD / 2 + .004); const dark = std({ color: '#14171b', roughness: .2, metalness: .5 }); add(K.island, dark, .4, 1, -PD / 2 - .02); for (const y of [.8, 1.2]) add(K.lens, dark, .4, y, -PD / 2 - .05); this.body.children.forEach(o => { o.userData.phone = i; });
     this.halo = new THREE.Mesh(K.halo, new THREE.MeshBasicMaterial({ map: K.glow, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })); this.halo.visible = false;
-    this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.from = new THREE.Vector3(); this.open = false; this.k = 0; this.lit = 0; this.buzz = 0; this.mood = 0;
+    this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.from = new THREE.Vector3(); this.open = false; this.k = 0; this.lit = 0; this.buzz = 0; this.mood = 0; this.typing = 0; this.keys = 0; this.glow = 0; this.kind = 'news';
   }
   // Ruheplatz auf dem Tisch
   rest(pos, yaw) { this.pos.copy(pos); this.quat.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw - .16)); this.root.position.copy(pos); this.root.quaternion.copy(this.quat); this.halo.position.copy(pos).setY(pos.y - .06); this.halo.rotation.set(-Math.PI / 2, 0, yaw - .16); }
-  ring(big) { this.lit = big ? 9 : 5; this.buzz = big ? 1.1 : .55; }
+  // kind: news | big (Eilmeldung) | dm (private Nachricht, zeigt nie den Inhalt)
+  ring(kind) { this.kind = kind; this.lit = { big: 9, dm: 3.6 }[kind] ?? 5; this.buzz = { big: 1.1, dm: .4 }[kind] ?? .55; this.halo.material.color.set(kind === 'dm' ? '#c9a2ff' : '#ffffff'); }
   tick(dt, time) {
-    this.lit = Math.max(0, this.lit - dt); this.buzz = Math.max(0, this.buzz - dt); const up = this.k > .42, on = up ? 1 : Math.min(1, this.lit), map = up ? kit.app : this.lit ? kit.news : kit.off; if (this.mat.map !== map) this.mat.map = map;
-    this.mat.color.setScalar(up ? 1.05 : this.lit ? .65 + .6 * on * (.8 + .2 * Math.sin(time * 5)) : .7); this.halo.visible = !up && this.lit > 0 && this.root.visible; this.halo.material.opacity = .75 * on * (.75 + .25 * Math.sin(time * 5));
+    this.lit = Math.max(0, this.lit - dt); for (const k of ['buzz', 'typing', 'keys', 'glow']) this[k] = Math.max(0, this[k] - dt); const up = this.k > .42, on = up ? 1 : Math.min(1, Math.max(this.lit, this.glow)), map = up ? (this.typing || this.keys ? kit.chat : kit.app) : this.lit ? (this.kind === 'dm' ? kit.dm : kit.news) : this.glow ? kit.app : kit.off; if (this.mat.map !== map) this.mat.map = map;
+    this.mat.color.setScalar(up ? 1.05 : on ? .65 + .6 * on * (.8 + .2 * Math.sin(time * 5)) : .7); this.halo.visible = !up && on > 0 && this.root.visible; this.halo.material.opacity = .75 * on * (.75 + .25 * Math.sin(time * 5));
     this.body.position.x = this.buzz && !up ? Math.sin(time * 95) * .05 : 0; this.body.rotation.z = this.buzz && !up ? Math.sin(time * 71) * .03 : 0;
   }
 }

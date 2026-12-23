@@ -3,8 +3,9 @@ import * as R from './rules.js';
 import * as net from './net.js';
 import * as sfx from './audio.js';
 import { World } from './world.js';
-import { deedCanvas, deedBack } from './textures.js';
+import { deedCanvas, deedBack, loadLogo } from './textures.js';
 import { Phone } from './phone.js';
+import { Mailbox, cleanText, canWrite } from './messages.js';
 import * as MK from './market.js';
 
 const $ = id => document.getElementById(id), dlg = $('dlg'), SAVE = 'operation-telaviv-local';
@@ -65,6 +66,19 @@ function order(who, s, n) {
   const a = { t: 'stock', s, n, px: view.market.px[s] };
   if (mode === 'client') { link.act(a); phone.wait(); } else if (!applyAction(mode === 'host' ? me : who, a)) toast('Das geht gerade nicht.', true);
 }
+// ---------- Private Nachrichten ----------
+// Sie laufen am Spielstand vorbei: Der Host reicht sie nur an den Empfänger weiter. Alle anderen erfahren nur, wer wem schreibt.
+const mail = new Mailbox(sessionStorageSafe()), lastDm = {}; let dmN = 0;
+function sessionStorageSafe() { return { get: k => (mode === 'local' ? store.get(k) : sess(() => sessionStorage.getItem(k))), set: (k, v) => (mode === 'local' ? store.set(k, v) : sess(() => sessionStorage.setItem(k, v))), del: k => (mode === 'local' ? store.del(k) : sess(() => sessionStorage.removeItem(k))) }; }
+function sess(f) { try { return f() ?? null; } catch { return null; } }
+function sendDm(from, to, text) { const m = cleanText(text); if (!m || !mine(from) || !canWrite(view, from, to)) return false; return mode === 'client' ? link.dm(to, m) : postDm(from, to, m); }
+function postDm(from, to, text) {
+  const m = cleanText(text), t = Date.now(); if (!m || !canWrite(S, from, to) || t - (lastDm[from] ?? 0) < 300) return false; lastDm[from] = t;
+  const msg = { id: `${t}-${dmN++}`, from, to, m, at: t }; if (mode === 'host') { for (const i of [from, to]) if (i !== me) link.dm(i, msg); link.tell(from, to); if (from === me || to === me) gotDm(msg); } else gotDm(msg);
+  tell(from, to); return true;
+}
+function gotDm(m) { if (m && (mode === 'local' || m.from === me || m.to === me) && mail.add(m)) { phone.update(); badge(); } }
+function tell(from, to) { if (view && !document.hidden && !document.body.classList.contains('intro')) world.scheme(from, to); }
 // Nach jeder Szene zurück: zur lesenden Figur oder zum eigenen Platz
 const back = (speed = 3) => (phone.isOpen ? world.look('phone', speed, false, phone.who) : world.look('home', speed));
 async function drain() {
@@ -72,7 +86,9 @@ async function drain() {
   while (queue.length) {
     const [state, ev] = queue.shift(); now = state; const show = view && world.tokens.length && queue.length < 3 && !document.hidden;
     if (show) { render(); for (const e of ev) await animate(e, state); }
-    const first = !view; view = state; now = null; world.sync(view);
+    const first = !view; view = state; now = null;
+    if (first && ev.some(e => e.t === 'intro') && !document.hidden) { document.body.classList.add('intro'); world.sync(view, true); render(); try { await world.scenes.intro(); } finally { document.body.classList.remove('intro'); } world.turn(view.cur); render(); await notice(turnText(view.cur), view.cur, 1500, ''); back(); continue; }
+    world.sync(view);
     if (first) { world.look('orbit', 1.6); render(); await sleep(2300); if (view.phase !== 'over') { world.look('player', 3.2, false, view.cur); await notice(turnText(view.cur), view.cur, 1500); } back(); }
     else if (show && ev.some(e => !['cash', 'note', 'turn', 'cancel', 'reject', 'pot', 'bid', 'pass'].includes(e.t)) && !queue.length) { back(); render(); await sleep(650); }
   }
@@ -84,14 +100,15 @@ async function notice(text, p, ms = 1250, sound = 'note', blur = false) { if (so
 // Erklärung am unteren Rand, während im Bild die große Animation läuft
 async function caption(k, run) { const g = GLOBAL[k], C = $('caption'); C.innerHTML = `<h2>${g.icon} ${g.title}</h2><p>${g.text}</p>`; C.hidden = false; try { await run; } finally { C.hidden = true; } }
 // Betrag schwebt neben der Spieleranzeige hoch
-function float(i, n) { const el = document.querySelector(`[data-player="${i}"]`); if (!el || !n) return; const b = el.getBoundingClientRect(), f = document.createElement('b'); f.className = `float ${n > 0 ? 'plus' : 'minus'}`; f.textContent = `${n > 0 ? '+' : '−'}${Math.abs(n)}M`; f.style.left = `${b.left + b.width / 2}px`; f.style.top = `${b.bottom}px`; document.body.append(f); setTimeout(() => f.remove(), 1500); }
+function float(i, n) { const el = document.querySelector(`[data-player="${i}"]`); if (!el || !n) return; const b = el.getBoundingClientRect(), f = document.createElement('b'); f.className = `float ${n > 0 ? 'plus' : 'minus'}`; f.textContent = `${n > 0 ? '+' : '−'}${Math.abs(n)}$`; f.style.left = `${b.left + b.width / 2}px`; f.style.top = `${b.bottom}px`; document.body.append(f); setTimeout(() => f.remove(), 1500); }
 const peek = async run => { document.body.classList.add('peek'); try { await run; } finally { document.body.classList.remove('peek'); } }; // Fenster tritt zurück, damit man das Brett sieht
 const ARRIVE = { station: 'station', tax: 'tax', slot: 'tax', chest: 'mystery', chance: 'mystery', parking: 'parking', jail: 'visit', gotojail: 'gotojail' };
 const arrival = e => ARRIVE[e.kind] || (e.kind === 'utility' ? (TILES[e.id].icon === 'water' ? 'water' : 'power') : e.kind === 'street' ? (view.own[e.id] && view.own[e.id].o !== e.p ? 'owned' : 'street') : '');
+const cinema = async run => { document.body.classList.add('cine'); try { await run; } finally { document.body.classList.remove('cine'); } }; // ohne Anzeigen, das Handy bleibt benutzbar
 async function animate(e) {
   if (e.t === 'roll') { world.active = e.p; await world.rollDice(e.d, e.seed); view.dice = e.d; }
   else if (e.t === 'move') { view.players[e.p].pos = e.to; await world.moveToken(e.p, e.from, e.to, e.back); }
-  else if (e.t === 'jail') { await world.jail(e.p); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
+  else if (e.t === 'jail') { await world.jail(e.p, e.streak); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
   else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000, e.p); await p; card = null; render(); }
   else if (e.t === 'note') await notice(e.m, e.p, 1500, 'note', true);
   else if (e.t === 'pay') { if (e.from !== null) sfx.music(e.to === null ? 'payBank' : 'payPlayer'); await world.pay(e.from, e.to, e.n); }
@@ -99,7 +116,9 @@ async function animate(e) {
   else if (e.t === 'dividend') { sfx.play('dividend'); toast(`${view.players[e.p].name}: Dividende von ${e.from.join(', ')}`, false, 2600, ''); }
   else if (e.t === 'land') await world.land(e.id, arrival(e), PLAYER_COLORS[e.p]);
   else if (e.t === 'go') await world.go();
-  else if (e.t === 'free') { await world.free(e.p); view.players[e.p].held = false; }
+  else if (e.t === 'free') { await world.free(e.p, e.close); view.players[e.p].held = false; }
+  else if (e.t === 'saved') await world.saved(e.p);
+  else if (e.t === 'scene') await cinema(world.moment(e.k));
   else if (e.t === 'gather') { sfx.music(e.to === 'pot' ? 'payBank' : 'payPlayer'); await world.gather(e.from, e.to); }
   else if (e.t === 'pot') { view.jackpot = e.n; world.pot(e.n); }
   else if (e.t === 'jackpot') { view.jackpot = 0; await world.jackpot(e.p, e.n); }
@@ -107,7 +126,7 @@ async function animate(e) {
   else if (e.t === 'auction') { view.auction = null; if (dlg.open) dlg.close(); await world.auction(e.id); await notice(`${TILES[e.id].name} wird versteigert.`, view.cur, 1300, ''); }
   else if (e.t === 'bid') { if (view.auction) Object.assign(view.auction, { bid: e.n, by: e.p }); await world.bid(e.p); }
   else if (e.t === 'pass') await world.pass(e.p);
-  else if (e.t === 'sold') { if (dlg.open) dlg.close(); await world.sold(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; await notice(`${view.players[e.p].name} ersteigert ${TILES[e.id].name} für ${e.n}M.`, e.p, 1500, ''); }
+  else if (e.t === 'sold') { if (dlg.open) dlg.close(); await world.sold(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; await notice(`${view.players[e.p].name} ersteigert ${TILES[e.id].name} für ${e.n}$.`, e.p, 1500, ''); }
   else if (e.t === 'unsold') { if (dlg.open) dlg.close(); await world.unsold(); await notice(`Keine Gebote. ${TILES[e.id].name} bleibt bei der Bank.`, view.cur, 1500, ''); }
   else if (e.t === 'offer') await world.offer(e.ids, e.from, e.to);
   else if (e.t === 'deal') await world.deal(e.from, e.to, e.ids, view);
@@ -124,18 +143,18 @@ async function animate(e) {
   else if (e.t === 'brit') await caption('brit', world.brit(e.p));
   else if (e.t === 'flip') await world.flip(e.slot);
   else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.turn(e.p); render(); await notice(turnText(e.p), e.p, 1350, ''); }
-  else if (e.t === 'bankrupt') { await world.bankrupt(e.p, view); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
+  else if (e.t === 'bankrupt') { await cinema(world.bankrupt(e.p, view)); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
   else if (e.t === 'win') { sfx.stopMusic(); await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
 }
 function enterGame() { sfx.play('start'); document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; phone.close(); phone.reset(); world.home = mode === 'local' ? null : me; }
-function startLocal(state) { mode = 'local'; S = R.upgrade(state); view = null; enterGame(); receive(structuredClone(S), []); store.set(SAVE, JSON.stringify(S)); }
+function startLocal(state, fresh) { mode = 'local'; S = R.upgrade(state); view = null; enterGame(); mail.open('operation-telaviv-chat', fresh); receive(structuredClone(S), fresh ? [{ t: 'intro' }] : []); store.set(SAVE, JSON.stringify(S)); }
 
 // ---------- Anzeige ----------
 function render() {
   if (!view) return;
   const v = view, p = v.players[v.cur], my = mine(v.cur), lock = busy || waiting || !!v.trade || !!v.auction, over = v.phase === 'over';
   document.body.style.setProperty('--pc', PLAYER_COLORS[mode === 'local' ? v.cur : me]);
-  $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}M${q.luck ? ', ein Extrawurf' : ''}, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${q.luck ? ' · 🎲 +1' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}M</span></span></button>`).join('');
+  $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}$${q.luck ? ', ein Extrawurf' : ''}, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${q.luck ? ' · 🎲 +1' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}$</span></span></button>`).join('');
   v.players.forEach((q, i) => world.cast.label(i, q.name, q.cash, PLAYER_COLORS[i], i === v.cur && !over));
   let hint = ''; const B = [], btn = (a, ic, label, on = true, main) => B.push(`<button data-act="${a}" class="${main ? 'main' : ''}" aria-label="${label}" ${on ? '' : 'disabled'}>${svg(ic)}</button>`);
   if (card) { if (mine(card.p)) btn('card', 'check', 'Verstanden', true, true); }
@@ -143,7 +162,7 @@ function render() {
   else if (!busy) {
     if (my) {
       const who = v.cur;
-      if (v.phase === 'debt') { hint = `Dir fehlen ${v.debts[0].n - p.cash}M. Verkaufe Bunker oder Aktien, verpfände Felder oder handle.`; btn('debt', 'flag', 'Schulden', !lock, true); }
+      if (v.phase === 'debt') { hint = `Dir fehlen ${v.debts[0].n - p.cash}$. Verkaufe Bunker oder Aktien, verpfände Felder oder handle.`; btn('debt', 'flag', 'Schulden', !lock, true); }
       else if (v.phase === 'roll' && p.held) btn('jail', 'dice', 'Asset Holding', !lock, true);
       else if (v.offer !== null) { hint = `${TILES[v.offer].name}: kaufen oder versteigern.`; btn('offered', 'flag', 'Kaufen oder versteigern', !lock, true); }
       else if (v.phase === 'roll' || v.again) { if (v.again) hint = v.again === 'luck' ? 'Bar-Mitzvah-Glück! Du hast einen Extrawurf.' : 'Pasch! Du darfst noch einmal würfeln.'; btn('roll', 'dice', 'Würfeln', !lock, true); }
@@ -155,7 +174,7 @@ function render() {
     } else { hint = p.on ? `${p.name} ist am Zug.` : `${p.name} ist offline. ${mode === 'host' ? 'Tippe oben auf den Namen, um den Platz zu räumen.' : 'Das Spiel wartet.'}`; if (me >= 0 && !v.players[me].out) btn('mylist', 'list', 'Besitz'); }
   }
   phone.update(); badge();
-  $('mood').hidden = !v.shabbat && !v.jackpot; $('mood').textContent = [v.shabbat && '🕯️ Shabbat Rest: keine Miete, kein Kauf', v.jackpot && `Jackpot: ${v.jackpot}M`].filter(Boolean).join(' · ');
+  $('mood').hidden = !v.shabbat && !v.jackpot; $('mood').textContent = [v.shabbat && '🕯️ Shabbat Rest: keine Miete, kein Kauf', v.jackpot && `Jackpot: ${v.jackpot}$`].filter(Boolean).join(' · ');
   $('hint').textContent = hint; const html = B.join(''), A = $('acts'); if (A.dataset.h !== html) { A.innerHTML = html; A.dataset.h = html; }
   if (dlg.open) { const k = dlg.dataset.k; if (k === 'tile') tileDialog(+dlg.dataset.id); else if (k === 'houses') houses(); else if (k === 'list') playerDialog(+dlg.dataset.id); else if (k === 'auction') { if (v.auction) auctionDialog(); else dlg.close(); } else if (k === 'debt' && v.phase !== 'debt') dlg.close(); }
   tradeWatch(); if (!busy && v.auction && !over && (!dlg.open || dlg.dataset.k === 'tile')) auctionDialog(); if (!busy && my && !lock && !over && !dlg.open) ask();
@@ -172,43 +191,43 @@ function show(kind, html, color = mode === 'local' ? view.cur : me, wide) { cons
 const act = (a, l, on = true, id) => `<button class="btn" data-act="${a}" ${id === undefined ? '' : `data-id="${id}"`} ${on ? '' : 'disabled'}>${l}</button>`, close = act('close', 'Schließen');
 function tileDialog(id) {
   if (!view) return; const v = view, t = tileInfo(id, v.slot), o = v.own[id], who = v.cur, p = v.players[who], ok = mine(who) && !busy && !waiting && !v.trade && !v.auction && v.phase !== 'over', calm = v.phase !== 'debt'; dlg.dataset.id = id;
-  if (!t.price) return show('tile', `<h2>${t.name}</h2><div class="b">${t.sub ? `<p>${t.sub}</p>` : ''}${t.amount ? `<p>Zu zahlen: ${t.amount}M</p>` : ''}${id === R.PARKING ? `<p>Im Jackpot: ${v.jackpot}M</p>` : ''}<p class="note">${t.note}</p><div class="acts">${close}</div></div>`);
+  if (!t.price) return show('tile', `<h2>${t.name}</h2><div class="b">${t.sub ? `<p>${t.sub}</p>` : ''}${t.amount ? `<p>Zu zahlen: ${t.amount}$</p>` : ''}${id === R.PARKING ? `<p>Im Jackpot: ${v.jackpot}$</p>` : ''}<p class="note">${t.note}</p><div class="acts">${close}</div></div>`);
   let text, B = ''; const offer = ok && canOffer(id);
-  if (offer) { text = `Möchtest du ${t.name} für ${t.price}M kaufen?`; if (!R.canBuy(v)) text += ` Dir fehlen ${t.price - p.cash}M.`; B = act('buy', 'Kaufen', R.canBuy(v)) + act('auction', 'Versteigern'); }
+  if (offer) { text = `Möchtest du ${t.name} für ${t.price}$ kaufen?`; if (!R.canBuy(v)) text += ` Dir fehlen ${t.price - p.cash}$.`; B = act('buy', 'Kaufen', R.canBuy(v)) + act('auction', 'Versteigern'); }
   else {
-    text = o ? `Gehört ${v.players[o.o].name}.${o.m ? ' Verpfändet, keine Miete.' : o.h === 5 ? ' Mit Command HQ.' : o.h ? ` Mit ${o.h} Bunker${o.h > 1 ? 'n' : ''}.` : ''}` : `Noch frei. Kaufpreis ${t.price}M.${v.shabbat ? ' Am Schabbat wird nicht gekauft.' : ''}`;
-    if (ok && o?.o === who) { if (calm && R.canBuild(v, who, id)) B += act('build', `${o.h === 4 ? 'HQ' : 'Bunker'} bauen −${t.cost}M`, true, id); if (R.canSell(v, who, id)) B += act('sell', `Abreißen +${R.sellValue(v, id)}M`, true, id); if (R.canMortgage(v, who, id)) B += act('mortgage', `Verpfänden +${R.mortgageValue(id)}M`, true, id); if (calm && o.m) B += act('redeem', `Auslösen −${R.redeemCost(id)}M`, R.canRedeem(v, who, id), id); }
+    text = o ? `Gehört ${v.players[o.o].name}.${o.m ? ' Verpfändet, keine Miete.' : o.h === 5 ? ' Mit Command HQ.' : o.h ? ` Mit ${o.h} Bunker${o.h > 1 ? 'n' : ''}.` : ''}` : `Noch frei. Kaufpreis ${t.price}$.${v.shabbat ? ' Am Schabbat wird nicht gekauft.' : ''}`;
+    if (ok && o?.o === who) { if (calm && R.canBuild(v, who, id)) B += act('build', `${o.h === 4 ? 'HQ' : 'Bunker'} bauen −${t.cost}$`, true, id); if (R.canSell(v, who, id)) B += act('sell', `Abreißen +${R.sellValue(v, id)}$`, true, id); if (R.canMortgage(v, who, id)) B += act('mortgage', `Verpfänden +${R.mortgageValue(id)}$`, true, id); if (calm && o.m) B += act('redeem', `Auslösen −${R.redeemCost(id)}$`, R.canRedeem(v, who, id), id); }
     B += close;
   }
   const n = o && !o.m ? R.groupOf(id).filter(x => v.own[x.id]?.o === o.o).length - 1 : -1, now = !o || o.m ? -1 : t.type === 'street' ? (o.h ? o.h + 1 : R.ownsGroup(v, o.o, id) ? 1 : 0) : n;
   show('tile', `<div class="pair"><div class="panel"><h2>Grundstück</h2><div class="b"><p>${esc(text)}</p><p class="note">${t.note}</p><div class="acts">${B}</div></div></div></div>`, o && !offer ? o.o : undefined);
-  const c = o?.m ? deedBack(id) : deedCanvas(id, now); c.setAttribute('role', 'img'); c.setAttribute('aria-label', t.rents ? `Besitzkarte ${t.name}: Miete ${t.rents[0]}M, mit 1 bis 4 Bunkern ${t.rents.slice(1, 5).join(', ')}M, mit Command HQ ${t.rents[5]}M` : `Besitzkarte ${t.name}`); dlg.querySelector('.pair').prepend(c);
+  const c = o?.m ? deedBack(id) : deedCanvas(id, now); c.setAttribute('role', 'img'); c.setAttribute('aria-label', t.rents ? `Besitzkarte ${t.name}: Miete ${t.rents[0]}$, mit 1 bis 4 Bunkern ${t.rents.slice(1, 5).join(', ')}$, mit Command HQ ${t.rents[5]}$` : `Besitzkarte ${t.name}`); dlg.querySelector('.pair').prepend(c);
 }
 const state = o => (o.m ? 'verpfändet' : o.h === 5 ? 'Command HQ' : o.h ? `${o.h} Bunker` : '');
 const ORDER = Object.keys(COLORS), sorted = l => l.sort((a, b) => (ORDER.indexOf(a.color) + 9) % 9 - (ORDER.indexOf(b.color) + 9) % 9 || a.id - b.id);
 function playerDialog(i) {
   const v = view, q = v.players[i], l = sorted(R.owned(v, i)); dlg.dataset.id = i;
-  show('list', `<h2>${esc(q.name)}</h2><div class="b"><p>${TOKENS[q.tok]}, ${q.cash}M${q.imm.length ? `, ${q.imm.length}× Freikarte` : ''}</p>${MK.worth(v.market, q) ? `<p>Aktien: ${MK.portfolio(v.market, q).map(x => `${x.n} × ${x.a.s}`).join(', ')}, Wert ${MK.worth(v.market, q)}M</p>` : ''}<div class="list" style="margin-top:12px">${l.map(t => `<button class="deed" data-tile="${t.id}">${swatch(t.id)}<span>${t.name}</span><small>${state(v.own[t.id])}</small></button>`).join('') || '<p>Noch keine Grundstücke.</p>'}</div><details><summary>Spielverlauf</summary><div style="max-height:24dvh;overflow-y:auto">${v.log.map(x => `<p>${esc(x)}</p>`).join('')}</div></details><div class="acts">${mode === 'host' && i !== me && !q.on && !q.out ? `<button class="btn" data-kick="${i}">Aus dem Spiel nehmen</button>` : ''}${close}</div></div>`, i);
+  show('list', `<h2>${esc(q.name)}</h2><div class="b"><p>${TOKENS[q.tok]}, ${q.cash}$${q.imm.length ? `, ${q.imm.length}× Freikarte` : ''}</p>${MK.worth(v.market, q) ? `<p>Aktien: ${MK.portfolio(v.market, q).map(x => `${x.n} × ${x.a.s}`).join(', ')}, Wert ${MK.worth(v.market, q)}$</p>` : ''}<div class="list" style="margin-top:12px">${l.map(t => `<button class="deed" data-tile="${t.id}">${swatch(t.id)}<span>${t.name}</span><small>${state(v.own[t.id])}</small></button>`).join('') || '<p>Noch keine Grundstücke.</p>'}</div><details><summary>Spielverlauf</summary><div style="max-height:24dvh;overflow-y:auto">${v.log.map(x => `<p>${esc(x)}</p>`).join('')}</div></details><div class="acts">${mode === 'host' && i !== me && !q.on && !q.out ? `<button class="btn" data-kick="${i}">Aus dem Spiel nehmen</button>` : ''}${close}</div></div>`, i);
 }
 function houses() {
   const v = view, who = v.cur, bank = R.stock(v), ok = !busy && !waiting && !v.auction && mine(who), l = sorted(R.owned(v, who).filter(t => t.type === 'street' && (R.ownsGroup(v, who, t.id) || v.own[t.id].h)));
-  show('houses', `<h2>Bauen</h2><div class="b"><p>Baue gleichmäßig in einer vollständigen Farbgruppe. Nach vier Bunkern folgt das Command HQ. Die Bank hat noch ${bank.houses} von ${HOUSES} Bunkern und ${bank.hotels} von ${HOTELS} HQs. Konto: ${v.players[who].cash}M</p><div class="list" style="margin-top:12px">${l.map(t => `<div class="deed">${swatch(t.id)}<span>${t.name}<br><small>${state(v.own[t.id]) || 'unbebaut'}, je ${t.cost}M</small></span><button class="btn" data-act="sell" data-id="${t.id}" aria-label="Abreißen auf ${t.name}" ${ok && R.canSell(v, who, t.id) ? '' : 'disabled'}>−</button><button class="btn" data-act="build" data-id="${t.id}" aria-label="Bauen auf ${t.name}" ${ok && v.phase !== 'debt' && R.canBuild(v, who, t.id) ? '' : 'disabled'}>+</button></div>`).join('')}</div><div class="acts">${act('close', 'Fertig')}</div></div>`);
+  show('houses', `<h2>Bauen</h2><div class="b"><p>Baue gleichmäßig in einer vollständigen Farbgruppe. Nach vier Bunkern folgt das Command HQ. Die Bank hat noch ${bank.houses} von ${HOUSES} Bunkern und ${bank.hotels} von ${HOTELS} HQs. Konto: ${v.players[who].cash}$</p><div class="list" style="margin-top:12px">${l.map(t => `<div class="deed">${swatch(t.id)}<span>${t.name}<br><small>${state(v.own[t.id]) || 'unbebaut'}, je ${t.cost}$</small></span><button class="btn" data-act="sell" data-id="${t.id}" aria-label="Abreißen auf ${t.name}" ${ok && R.canSell(v, who, t.id) ? '' : 'disabled'}>−</button><button class="btn" data-act="build" data-id="${t.id}" aria-label="Bauen auf ${t.name}" ${ok && v.phase !== 'debt' && R.canBuild(v, who, t.id) ? '' : 'disabled'}>+</button></div>`).join('')}</div><div class="acts">${act('close', 'Fertig')}</div></div>`);
 }
-function jailDialog() { const p = view.players[view.cur]; show('jail', `<h2>Asset Holding</h2><div class="b"><p>Versuch ${p.tries + 1} von 3: Würfle einen Pasch, zahle ${R.BAIL}M Kaution oder nutze eine Freikarte.</p><div class="acts">${act('roll', 'Würfeln')}${act('bail', `${R.BAIL}M zahlen`, p.cash >= R.BAIL)}${act('imm', `Freikarte (${p.imm.length})`, p.imm.length > 0)}</div></div>`); }
-function debtDialog() { const v = view, d = v.debts[0], p = v.players[v.cur]; show('debt', `<h2>Schulden</h2><div class="b"><p>Du schuldest ${d.to === null ? 'der Bank' : esc(v.players[d.to].name)} ${d.n}M (${esc(d.why)}). Dir fehlen ${d.n - p.cash}M.</p><div class="acts">${act('mylist', 'Verpfänden')}${MK.worth(v.market, p) ? act('stocks', 'Aktien verkaufen') : ''}${act('trade', 'Handeln')}${act('bankrupt', 'Bankrott')}</div></div>`); }
+function jailDialog() { const p = view.players[view.cur]; show('jail', `<h2>Asset Holding</h2><div class="b"><p>Versuch ${p.tries + 1} von 3: Würfle einen Pasch, zahle ${R.BAIL}$ Kaution oder nutze eine Freikarte.</p><div class="acts">${act('roll', 'Würfeln')}${act('bail', `${R.BAIL}$ zahlen`, p.cash >= R.BAIL)}${act('imm', `Freikarte (${p.imm.length})`, p.imm.length > 0)}</div></div>`); }
+function debtDialog() { const v = view, d = v.debts[0], p = v.players[v.cur]; show('debt', `<h2>Schulden</h2><div class="b"><p>Du schuldest ${d.to === null ? 'der Bank' : esc(v.players[d.to].name)} ${d.n}$ (${esc(d.why)}). Dir fehlen ${d.n - p.cash}$.</p><div class="acts">${act('mylist', 'Verpfänden')}${MK.worth(v.market, p) ? act('stocks', 'Aktien verkaufen') : ''}${act('trade', 'Handeln')}${act('bankrupt', 'Bankrott')}</div></div>`); }
 
 // ---------- Versteigerung ----------
 function auctionDialog() {
   const v = view, A = v.auction, t = TILES[A.id], q = v.players[A.turn], my = mine(A.turn) && !waiting && !busy;
-  const bids = [10, 50, 100].map(n => act('bid', `${A.bid + n}M`, my && R.canBid(v, A.turn, A.bid + n), A.bid + n)).join('');
-  show('auction', `<h2>Versteigerung</h2><div class="b"><p>${swatch(A.id)} <b>${t.name}</b>, Kaufpreis ${t.price}M</p><p class="bid">${A.by === null ? 'Noch kein Gebot' : `${A.bid}M von ${esc(v.players[A.by].name)}`}</p><p>${my ? `${esc(q.name)}, dein Gebot? Du hast ${q.cash}M.` : `${esc(q.name)} überlegt …`}</p><p class="note">Noch dabei: ${A.in.map(i => esc(v.players[i].name)).join(', ')}</p>${my ? `<div class="acts">${bids}${act('pass', 'Aussteigen')}</div>` : ''}</div>`, A.turn);
+  const bids = [10, 50, 100].map(n => act('bid', `${A.bid + n}$`, my && R.canBid(v, A.turn, A.bid + n), A.bid + n)).join('');
+  show('auction', `<h2>Versteigerung</h2><div class="b"><p>${swatch(A.id)} <b>${t.name}</b>, Kaufpreis ${t.price}$</p><p class="bid">${A.by === null ? 'Noch kein Gebot' : `${A.bid}$ von ${esc(v.players[A.by].name)}`}</p><p>${my ? `${esc(q.name)}, dein Gebot? Du hast ${q.cash}$.` : `${esc(q.name)} überlegt …`}</p><p class="note">Noch dabei: ${A.in.map(i => esc(v.players[i].name)).join(', ')}</p>${my ? `<div class="acts">${bids}${act('pass', 'Aussteigen')}</div>` : ''}</div>`, A.turn);
 }
 
 // ---------- Handel ----------
 let draft = null, seenTrade = false;
 function tradeDialog() {
   const from = view.cur, others = view.players.filter(p => !p.out && p.id !== from); draft ??= { to: others[0].id }; if (!others.some(o => o.id === draft.to)) draft.to = others[0].id;
-  const col = (p, k, cashK, label) => { const l = sorted(R.owned(view, p).filter(t => R.canTradeTile(view, p, t.id))); return `<div><h4>${label}</h4><div class="list">${l.map(t => `<label><input type="checkbox" data-k="${k}" value="${t.id}">${swatch(t.id)}${t.name}${view.own[t.id].m ? ` (Pfand, ${R.interest(t.id)}M Zinsen)` : ''}</label>`).join('') + view.players[p].imm.map(() => `<label><input type="checkbox" data-k="${k}Card">Freikarte</label>`).join('') || 'Nichts zum Tauschen'}</div><label class="cashrow">Geld (max. ${view.players[p].cash}M)<input type="number" inputmode="numeric" step="1" min="0" max="${view.players[p].cash}" value="0" data-k="${cashK}"></label></div>`; };
+  const col = (p, k, cashK, label) => { const l = sorted(R.owned(view, p).filter(t => R.canTradeTile(view, p, t.id))); return `<div><h4>${label}</h4><div class="list">${l.map(t => `<label><input type="checkbox" data-k="${k}" value="${t.id}">${swatch(t.id)}${t.name}${view.own[t.id].m ? ` (Pfand, ${R.interest(t.id)}$ Zinsen)` : ''}</label>`).join('') + view.players[p].imm.map(() => `<label><input type="checkbox" data-k="${k}Card">Freikarte</label>`).join('') || 'Nichts zum Tauschen'}</div><label class="cashrow">Geld (max. ${view.players[p].cash}$)<input type="number" inputmode="numeric" step="1" min="0" max="${view.players[p].cash}" value="0" data-k="${cashK}"></label></div>`; };
   show('trade', `<h2>Handeln</h2><div class="b"><select id="tr-to" aria-label="Handelspartner">${others.map(o => `<option value="${o.id}" ${o.id === draft.to ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select><div class="tr">${col(from, 'give', 'pay', 'Du gibst')}${col(draft.to, 'get', 'ask', 'Du bekommst')}</div><div class="acts">${act('offer', 'Anbieten')}${act('close', 'Abbrechen')}</div></div>`, undefined, true);
 }
 function sendOffer() {
@@ -220,7 +239,7 @@ function sendOffer() {
 function tradeWatch() {
   const d = view.trade; if (!d || busy) { if (!d && seenTrade) { seenTrade = false; if (dlg.open && dlg.dataset.k === 'offer') dlg.close(); } return; }
   if (seenTrade) return; const answer = mine(d.to), owner = mine(d.from); if (!answer && !owner) return; seenTrade = true;
-  const list = (ids, n, c) => `<ul>${ids.map(i => `<li>${swatch(i)}${TILES[i].name}</li>`).join('')}${c ? `<li>${c}× Freikarte</li>` : ''}${n ? `<li><b>${n}M</b></li>` : ''}${!ids.length && !n && !c ? '<li>nichts</li>' : ''}</ul>`, A = esc(view.players[d.from].name), Z = esc(view.players[d.to].name);
+  const list = (ids, n, c) => `<ul>${ids.map(i => `<li>${swatch(i)}${TILES[i].name}</li>`).join('')}${c ? `<li>${c}× Freikarte</li>` : ''}${n ? `<li><b>${n}$</b></li>` : ''}${!ids.length && !n && !c ? '<li>nichts</li>' : ''}</ul>`, A = esc(view.players[d.from].name), Z = esc(view.players[d.to].name);
   show('offer', `<h2>${answer ? `Angebot an ${Z}` : 'Angebot gesendet'}</h2><div class="b"><div class="tr" style="margin-top:0"><div><h4>${A} gibt</h4>${list(d.give, d.pay, d.gc)}</div><div><h4>${Z} gibt</h4>${list(d.get, d.ask, d.rc)}</div></div><div class="acts">${answer ? act('yes', 'Annehmen') + act('no', 'Ablehnen') : act('cancel', 'Zurückziehen')}</div></div>`, answer ? d.to : d.from);
 }
 
@@ -256,14 +275,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') soundBox(fal
 
 // ---------- Smartphone ----------
 const phone = new Phone($('phone'), {
-  get: () => ({ S: view, local: mode === 'local', icon: t => world.icons[t] }), order, seen: () => badge(),
+  get: () => ({ S: view, local: mode === 'local', icon: t => world.icons[t] }), order, mail, dm: sendDm, keys: i => { const p = world.phones[i]; if (p) p.keys = 1.4; }, seen: () => badge(),
   opened(i) { world.lift(i, true); if (!busy) world.look('phone', 3.6, false, i); },
   closed() { world.lift(null, false); topView = false; if (!busy && !document.body.classList.contains('in-lobby')) setTimeout(() => { if (!busy && !phone.isOpen && world.mode === 'phone') world.look('home', 2.6); }, 900); },
 });
 const myPhone = () => (mode === 'local' ? view.cur : me);
-$('b-phone').innerHTML = `${svg('phone')}<i hidden></i>`; $('b-phone').title = 'Handy: News und Börse';
-function badge() { const n = view ? phone.unread(view) : 0, i = $('b-phone').querySelector('i'); i.hidden = !n; i.textContent = n; $('b-phone').setAttribute('aria-label', `Handy: News und Börse${n ? `, ${n} neue Meldung${n > 1 ? 'en' : ''}` : ''}`); $('b-phone').hidden = !view || view.phase === 'over' || !!view.players[myPhone()]?.out; }
-$('b-phone').onclick = () => phone.open(myPhone());
+$('b-phone').innerHTML = `${svg('phone')}<i hidden></i>`; $('b-phone').title = 'Handy: News, Börse und private Nachrichten';
+function badge() { const n = view ? phone.unread(view) + mail.unread(myPhone()) : 0, i = $('b-phone').querySelector('i'); i.hidden = !n; i.textContent = n; $('b-phone').setAttribute('aria-label', `Handy: News, Börse und private Nachrichten${n ? `, ${n} ungelesen` : ''}`); $('b-phone').hidden = !view || view.phase === 'over' || !!view.players[myPhone()]?.out; }
+$('b-phone').onclick = () => { if (!document.body.classList.contains('intro')) phone.open(myPhone()); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.open) phone.close(); });
 $('b-top').onclick = () => { if (busy) return; if (world.mode === 'wall') return world.look('home'); topView = !topView; sfx.play('view'); world.look(topView ? 'top' : 'home'); };
 
@@ -287,7 +306,7 @@ function nameInputs() {
 const choose = i => { if (i === slot) return; slot = i; $('names').querySelectorAll('.who').forEach((b, k) => b.classList.toggle('on', k === i)); picker(); };
 $('names').addEventListener('click', e => { const b = e.target.closest('[data-who]'); if (b) { choose(+b.dataset.who); $('figs').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }); $('names').addEventListener('focusin', e => { if (e.target.dataset.n) choose(+e.target.dataset.n); }); $('names').addEventListener('input', picker);
 $('count').onchange = nameInputs;
-$('f-local').onsubmit = e => { e.preventDefault(); const n = [...$('names').querySelectorAll('input')].map((x, i) => net.cleanName(x.value) || `Agent ${i + 1}`); startLocal(R.newGame(n, rng, toks.slice(0, n.length))); };
+$('f-local').onsubmit = e => { e.preventDefault(); const n = [...$('names').querySelectorAll('input')].map((x, i) => net.cleanName(x.value) || `Agent ${i + 1}`); startLocal(R.newGame(n, rng, toks.slice(0, n.length)), true); };
 
 function room(code) { roomCode = code; $('roomcode').textContent = code; $('lobby-main').hidden = true; $('lobby-room').hidden = false; $('b-start').hidden = mode !== 'host'; $('waiting').hidden = mode === 'host'; busyLobby(false); picker(); }
 function seats(list) { if (list.length !== lobbySeats.length) sfx.play(list.length > lobbySeats.length ? 'join' : 'leave'); lobbySeats = list; $('seats').innerHTML = list.map((s, i) => `<li><span class="who" style="--c:${PLAYER_COLORS[i]}"><img src="${world.icons[s.tok]}" alt=""></span>${esc(s.name)}<small>${TOKENS[s.tok]}</small></li>`).join(''); $('b-start').disabled = list.length < 2; $('b-start').textContent = list.length < 2 ? 'Warte auf Mitspieler …' : `Mit ${list.length} Spielern starten`; picker(); }
@@ -295,18 +314,19 @@ const myName = () => { const n = net.cleanName($('name').value) || 'Agent'; stor
 function begin(kind) { $('lobby-err').hidden = true; if (!window.Peer) { fail('Das Online-Modul konnte nicht geladen werden. Lade die Seite neu.'); return false; } mode = kind; busyLobby(true); return true; }
 $('b-host').onclick = () => {
   if (!begin('host')) return; me = 0;
-  link = net.host(myName(), myTok, { open: room, lobby: seats, action: applyAction, error: fail, presence(i, on) { if (S?.players[i]) { sfx.play(on ? 'join' : 'leave'); S.players[i].on = on; S.log.unshift(`${S.players[i].name} ${on ? 'ist wieder da' : 'hat die Verbindung verloren'}.`); publish([]); } } });
+  link = net.host(myName(), myTok, { open: room, lobby: seats, action: applyAction, dm: postDm, error: fail, presence(i, on) { if (S?.players[i]) { sfx.play(on ? 'join' : 'leave'); S.players[i].on = on; S.log.unshift(`${S.players[i].name} ${on ? 'ist wieder da' : 'hat die Verbindung verloren'}.`); publish([]); } } });
 };
 $('f-online').onsubmit = e => {
   e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4}$/.test(code)) { sfx.play('error'); $('lobby-err').textContent = 'Der Raum-Code hat 4 Zeichen.'; $('lobby-err').hidden = false; return; }
   if (!begin('client')) return;
   link = net.join(code, myName(), myTok, {
     lobby: seats, error: m => { if (view) { $('net').textContent = m; $('net').hidden = false; } else fail(m); },
+    dm: gotDm, tell,
     seat(i) { me = i; if (!view) room(code); else render(); }, status(on) { if ($('net').hidden !== on) sfx.play(on ? 'join' : 'leave'); $('net').hidden = on; $('net').textContent = 'Verbindung zum Host verloren. Verbinde neu …'; },
-    state(s, ev, full) { if (document.body.classList.contains('in-lobby')) enterGame(); receive(s, ev, full); },
+    state(s, ev, full) { if (document.body.classList.contains('in-lobby')) { enterGame(); mail.open('chat-' + roomCode, !full); } receive(s, ev, full); },
   });
 };
-$('b-start').onclick = () => { const n = link.names(); if (n.length < 2) return; link.start(); S = R.newGame(n, rng, link.toks()); enterGame(); publish([]); };
+$('b-start').onclick = () => { const n = link.names(); if (n.length < 2) return; link.start(); S = R.newGame(n, rng, link.toks()); enterGame(); mail.open('chat-' + roomCode, true); publish([{ t: 'intro' }]); };
 $('b-leave').onclick = () => { location.href = location.pathname; };
 $('b-share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${roomCode}`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Operation Tel Aviv', url }); else { await navigator.clipboard.writeText(url); toast('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') prompt('Einladungslink:', url); } };
 $('name').value = store.get('name') || ''; const inv = new URLSearchParams(location.search).get('room'); if (inv) { $('code').value = inv.slice(0, 4).toUpperCase(); $('name').focus(); }
@@ -314,10 +334,10 @@ const saved = store.get(SAVE); if (saved) { $('resume').hidden = false; $('resum
 addEventListener('beforeunload', e => { if ((mode === 'host' || mode === 'client') && view && view.phase !== 'over') e.preventDefault(); });
 
 // ---------- Start ----------
-await Promise.all(['400 20px Jost', '500 20px Jost', '600 20px Jost', '300 20px Lato', '400 20px Lato'].map(f => document.fonts.load(f).catch(() => {})));
+await Promise.all([loadLogo(), ...['400 20px Jost', '500 20px Jost', '600 20px Jost', '300 20px Lato', '400 20px Lato'].map(f => document.fonts.load(f).catch(() => {}))]);
 try {
-  world = new World($('stage'), { tags: $('tags'), mine: i => !!view && mine(i), onTile: id => { if (view && !busy) tileDialog(id); }, onPhone: i => { if (view) phone.open(i); }, onWall: () => { if (view && !busy && !phone.isOpen) world.look(world.mode === 'wall' ? 'home' : 'wall', 3); } });
+  world = new World($('stage'), { tags: $('tags'), mine: i => !!view && mine(i), onTile: id => { if (view && !busy) tileDialog(id); }, onPhone: i => { if (view && !document.body.classList.contains('intro')) phone.open(i); }, onWall: () => { if (view && !busy && !phone.isOpen) world.look(world.mode === 'wall' ? 'home' : 'wall', 3); } });
   world.onCard = () => render(); if (toks.indexOf(myTok) > 0) toks[toks.indexOf(myTok)] = toks[0]; toks[0] = myTok; nameInputs();
-  window.__game = { world, get S() { return S; }, get view() { return view; }, get busy() { return busy; }, load(s) { startLocal(s); } };
+  window.__game = { world, get S() { return S; }, get view() { return view; }, get busy() { return busy; }, load(s, fresh) { startLocal(s, fresh); } };
   $('loading').remove();
 } catch (e) { console.error(e); $('loading').textContent = 'Dein Browser kann keine 3D-Grafik (WebGL) anzeigen. Aktualisiere ihn oder schalte die Hardwarebeschleunigung ein.'; }
