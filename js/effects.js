@@ -60,7 +60,7 @@ export class Effects {
     const w = this.w, goal = this.night ? 1 : 0; if (this.dusk !== goal || !this.base) {
       this.dusk = Math.abs(goal - this.dusk) < .002 ? goal : this.dusk + (goal - this.dusk) * (1 - Math.exp(-dt * 1.6)); const k = this.dusk, L = THREE.MathUtils.lerp, S = this.scene;
       this.base ??= { sun: w.sun.color.clone(), sky: S.background.clone(), warm: new THREE.Color('#ff9d55'), eve: new THREE.Color('#c07a62') };
-      w.sun.intensity = L(2.35, .62, k); w.sun.color.lerpColors(this.base.sun, this.base.warm, k); w.hemi.intensity = L(.8, .34, k); S.environmentIntensity = L(.38, .2, k); S.background.lerpColors(this.base.sky, this.base.eve, k); S.fog.color.copy(S.background);
+      w.sun.intensity = L(2.35, .62, k); w.sun.color.lerpColors(this.base.sun, this.base.warm, k); w.hemi.intensity = L(1.05, .4, k); S.environmentIntensity = L(.38, .2, k); S.background.lerpColors(this.base.sky, this.base.eve, k); S.fog.color.copy(S.background); w.room.userData.mood(k);
       this.domes.visible = this.motes.visible = k > .01; this.domes.material.uniforms.on.value = k; this.motes.material.uniforms.on.value = k;
     }
     this.domes.material.uniforms.time.value = T; const px = w.renderer.domElement.height / 2 / w.tan; for (const m of [this.motes, ...w.tokens.map(t => t.userData.aura).filter(Boolean)]) { m.material.uniforms.time.value = T; m.material.uniforms.px.value = px; }

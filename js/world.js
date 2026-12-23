@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import * as CANNON from '../vendor/cannon-es.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { TILES, SLOT, SLOT_FACES, PLAYER_COLORS, CARDS } from './data.js';
+import { TILES, SLOT, SLOT_FACES, PLAYER_COLORS, CARDS, START_CASH } from './data.js';
 import { tileCanvas, cornerCanvas, cardFront, cardBack, pageEdge, innerCanvas, deedCanvas, deedBack, noteCanvas, NOTES, texture } from './textures.js';
 import { buildRoom, TABLE_Y } from './room.js';
+import { Mirror } from './reflect.js';
 import { tokenMesh, tokenImages } from './tokens.js';
 import { play } from './audio.js';
 import { Effects } from './effects.js';
@@ -23,7 +24,7 @@ export function tilePose(i) {
 }
 // Scheine, in denen ein Betrag auf dem Tisch liegt
 export function bills(cash) {
-  if (cash === 1500) return [5, 1, 2, 1, 1, 4, 2];
+  if (cash === START_CASH) return [0, 0, 1, 2, 2, 3, 3];
   const n = []; for (let i = NOTES.length - 1; i >= 0; i--) { n[i] = Math.floor(cash / NOTES[i]); cash %= NOTES[i]; } return n;
 }
 const DECK_AT = { chest: [-INNER * .6, -INNER * .6, Math.PI / 4], chance: [INNER * .6, INNER * .6, Math.PI / 4], deeds: [INNER * .6, -INNER * .6, -Math.PI / 4] };
@@ -35,11 +36,11 @@ export class World {
     this.icons = tokenImages(new RoomEnvironment());
     const R = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = .86; el.appendChild(R.domElement);
-    const scene = this.scene = new THREE.Scene(); scene.background = new THREE.Color('#bcd3e6'); scene.fog = new THREE.Fog('#bcd3e6', 170, 460);
+    const scene = this.scene = new THREE.Scene(); scene.background = new THREE.Color('#cfe0ec'); scene.fog = new THREE.Fog('#cfe0ec', 190, 640);
     const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .38; pm.dispose();
-    this.camera = new THREE.PerspectiveCamera(40, 1, .3, 900); scene.add(this.camera);
+    this.camera = new THREE.PerspectiveCamera(40, 1, .5, 1600); scene.add(this.camera);
     const sun = this.sun = new THREE.DirectionalLight('#fff4e4', 2.35); sun.position.set(-9, 30, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .03; sun.shadow.radius = 4;
-    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 }); this.hemi = new THREE.HemisphereLight('#e6eefc', '#6b4a34', .8); scene.add(sun, this.hemi);
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 }); this.hemi = new THREE.HemisphereLight('#e6eefc', '#c9ced3', 1.05); scene.add(sun, this.hemi);
 
     const C = this.controls = new OrbitControls(this.camera, R.domElement);
     Object.assign(C, { enableDamping: true, dampingFactor: .08, minDistance: 6, maxDistance: 80, maxPolarAngle: 1.4, screenSpacePanning: false });
@@ -54,14 +55,14 @@ export class World {
   }
   resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return;
-    this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.fov = w < h ? 54 : 40; this.camera.updateProjectionMatrix(); this.tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.renderer.setSize(w, h); this.mirror.resize(w, h); this.camera.aspect = w / h; this.camera.fov = w < h ? 54 : 40; this.camera.updateProjectionMatrix(); this.tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     if (this.mode !== 'free') this.look(this.mode, 1, true);
   }
   #mesh(geo, mat, x, y, z, parent = this.scene) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 
   #board() {
     const an = this.an = this.renderer.capabilities.getMaxAnisotropy(), std = (o, r = .55) => new THREE.MeshStandardMaterial({ roughness: r, ...o });
-    this.room = buildRoom(an); this.scene.add(this.room);
+    this.mirror = new Mirror(TABLE_Y, matchMedia('(pointer: coarse)').matches ? 640 : 1280); this.room = buildRoom(an, this.mirror); this.scene.add(this.room);
     const blue = std({ color: '#1d6fd0' }), S = (HALF + RIM) * 2; this.#mesh(new THREE.BoxGeometry(S, .22, S), blue, 0, TABLE_Y + .11, 0);
     this.#mesh(new THREE.PlaneGeometry(INNER * 2, INNER * 2).rotateX(-Math.PI / 2), std({ map: texture(innerCanvas(), an) }), 0, TH, 0).castShadow = false;
     const glowTex = texture((() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(7px)'; g.fillStyle = '#fff'; g.fillRect(9, 12, 46, 104); return c; })());
@@ -99,7 +100,7 @@ export class World {
       const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = Math.sin(this.time * .08) * .5; else if (this.mode === 'orbit' && !still) G.yaw += dt * .42;
       const yaw = turnTo(c.yaw, G.yaw), L = THREE.MathUtils.lerp; this.#place({ at: c.at.lerp(G.at, k), yaw: L(c.yaw, yaw, k), pitch: L(c.pitch, G.pitch, k), dist: L(c.dist, G.dist, k) });
     }
-    if (this.controls.enabled) this.controls.update(); this.renderer.render(this.scene, this.camera);
+    if (this.controls.enabled) this.controls.update(); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera);
   }
   #rig() { const at = this.controls.target.clone(), d = this.camera.position.clone().sub(at), dist = d.length(); return { at, dist, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(THREE.MathUtils.clamp(d.y / dist, -1, 1)) }; }
   #place({ at, yaw, pitch, dist }) { this.controls.target.copy(at); this.camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * dist, at.y + Math.sin(pitch) * dist, at.z + Math.cos(yaw) * Math.cos(pitch) * dist); this.camera.lookAt(at); }
@@ -109,12 +110,12 @@ export class World {
   look(mode, speed = 3.2, snap, tile) {
     this.mode = mode; const a = this.camera.aspect, tall = a < 1, yaw = this.seat(this.home ?? this.active).yaw, at = (out, y = 0) => V(Math.sin(yaw) * out, y, Math.cos(yaw) * out), wide = Math.max(1, (HALF + 1.6) / (this.tan * a) / 30);
     let g;
-    if (mode === 'lobby') g = { at: V(0, 1, -2), yaw: 0, pitch: .36, dist: tall ? 42 : 34 };
+    if (mode === 'lobby') g = { at: V(0, 1, -2), yaw: 0, pitch: .27, dist: tall ? 42 : 34 };
     else if (mode === 'top') g = { at: V(0, 0, 0), yaw, pitch: 1.53, dist: Math.max(HALF + 1, (HALF + 1) / a) / this.tan };
     else if (mode === 'tile') { const p = tilePose(tile), inn = p.corner ? 1 : 1.7; g = { at: V(p.x - Math.sin(p.rot) * inn, 0, p.z - Math.cos(p.rot) * inn), yaw: p.rot, pitch: .98, dist: tall ? 15 : 12.5 }; }
     else if (mode === 'orbit') g = { at: V(0, tall ? 1 : 1.6, 0), yaw: this.#rig().yaw, pitch: .5, dist: 27 * wide };
     else if (mode === 'dice') g = { at: at(1.5, 1), yaw: yaw + .1, pitch: .43, dist: 33 * wide };
-    else g = { at: at(tall ? 2.4 : 3.4), yaw, pitch: tall ? .98 : .74, dist: 32.5 * wide };
+    else g = { at: at(tall ? 2.4 : 3.4), yaw, pitch: tall ? .98 : .66, dist: 32.5 * wide };
     this.goal = { ...g, speed }; if (snap) this.#place(g);
   }
 
@@ -200,7 +201,7 @@ export class World {
   // Schein fliegt vom Zahler zum Empfänger; null ist die Bank, 'pot' der Jackpot auf Free Parking
   #at(who, k) { const p = tilePose(20); return who === null ? V(0, .5, 0) : who === 'pot' ? V(p.x, TH + .4, p.z) : this.#desk(who, (k - 3) * 2.1, 2.75, .3); }
   async #fly(from, to, n, late = 0) {
-    const k = Math.max(0, bills(n === 1500 ? 1000 : n).findLastIndex(x => x)), yaw = w => (typeof w === 'number' ? this.seat(w).yaw : 0), a = this.#at(from, k), b = this.#at(to, k), m = this.#mesh(this.noteGeo, this.noteMat[k], a.x, a.y, a.z), r0 = yaw(from), r1 = turnTo(r0, yaw(to)); m.visible = false;
+    const k = Math.max(0, bills(n).findLastIndex(x => x)), yaw = w => (typeof w === 'number' ? this.seat(w).yaw : 0), a = this.#at(from, k), b = this.#at(to, k), m = this.#mesh(this.noteGeo, this.noteMat[k], a.x, a.y, a.z), r0 = yaw(from), r1 = turnTo(r0, yaw(to)); m.visible = false;
     if (late) await this.wait(late); m.visible = true; await this.tween(.8, t => { m.position.lerpVectors(a, b, t); m.position.y += Math.sin(t * Math.PI) * 3; m.rotation.set(Math.sin(t * Math.PI * 2) * .5, r0 + (r1 - r0) * t, 0); }); this.scene.remove(m);
   }
   async pay(from, to, n) { this.look('home', 3.6); await this.wait(.35); play('bill'); await this.#fly(from, to, n); }
@@ -212,10 +213,19 @@ export class World {
   }
   #deedMats(id, m) { const k = `${id}${m ? 'm' : ''}`; return this.deedMat[k] ??= [this.paper, this.paper, new THREE.MeshStandardMaterial({ map: texture(m ? deedBack(id) : deedCanvas(id), this.an), roughness: .6 }), this.paper, this.paper, this.paper]; }
   #deedAt(S, id) { const o = S.own[id].o, g = t => GROUPS.indexOf(t.color ?? t.type), t = TILES[id], mine = TILES.filter(x => S.own[x.id]?.o === o), cols = [...new Set(mine.map(g))].sort((a, b) => a - b), c = cols.indexOf(g(t)), n = mine.filter(x => g(x) === g(t)).findIndex(x => x.id === id); return this.#desk(o, (c - (cols.length - 1) / 2) * 1.72, 6 + n * .62, .03 + n * .032); }
-  async buy(i, id, S) { // Besitzkarte wandert vom Stapel zum Käufer
-    const [x, z, r] = DECK_AT.deeds, a = V(x, 1, z), T = { ...S, own: { ...S.own, [id]: { o: i, h: 0, m: false } } }, b = this.#deedAt(T, id), s = this.seat(i), m = this.#mesh(this.deedGeo, this.#deedMats(id), a.x, a.y, a.z), r1 = turnTo(r, s.yaw);
+  async buy(i, id, S, start) { // Besitzkarte wandert vom Stapel zum Käufer
+    const [x, z, r] = DECK_AT.deeds, a = start ?? V(x, 1, z), T = { ...S, own: { ...S.own, [id]: { o: i, h: 0, m: false } } }, b = this.#deedAt(T, id), s = this.seat(i), m = this.#mesh(this.deedGeo, this.#deedMats(id), a.x, a.y, a.z), r1 = turnTo(r, s.yaw);
     this.look('home', 3.6); play('card'); this.#relay(T, .9); await this.tween(.9, k => { m.position.lerpVectors(a, b, k); m.position.y += Math.sin(k * Math.PI) * 4; m.rotation.set(Math.sin(k * Math.PI) * .5, r + (r1 - r) * k, 0); m.scale.setScalar(1 + (s.scale - 1) * k); }); m.userData.tile = id; this.deeds[id] = { m }; play('buy'); this.fx.burst(b.clone().setY(.3), { n: 26, speed: 2.4 }); this.fx.pulse(tilePose(id), PLAYER_COLORS[i]); await this.wait(.35);
   }
+  // Versteigerung: Die Besitzkarte schwebt über dem Brett, bis der Hammer fällt
+  async auction(id) {
+    const [x, z] = DECK_AT.deeds, a = V(x, 1, z), b = V(0, 4.2, 0), m = this.lot = this.#mesh(this.deedGeo, this.#deedMats(id), a.x, a.y, a.z); m.userData.lot = id; const yaw = this.seat(this.home ?? this.active).yaw;
+    this.look('home', 3.6); play('gavel'); this.fx.pulse(tilePose(id), '#ffd766', 2.6, 1); m.rotation.order = 'YXZ'; await this.tween(.9, k => { m.position.lerpVectors(a, b, k); m.rotation.set(k * .9, yaw, 0); m.scale.setScalar(1 + k * 1.6); });
+  }
+  async bid(i) { const m = this.lot; play('bid'); this.fx.pulse(this.tokens[i].position, PLAYER_COLORS[i], 2.4, .8); if (m) { const y = m.position.y; await this.tween(.4, k => { m.position.y = y + Math.sin(k * Math.PI) * .8; m.scale.setScalar(2.6 + Math.sin(k * Math.PI) * .4); if (k === 1) m.position.y = y; }); } }
+  async sold(i, id, S) { play('gavel'); await this.wait(.7); const from = this.lot?.position.clone(); this.#dropLot(); await this.buy(i, id, S, from); }
+  async unsold() { const m = this.lot; play('reject'); if (!m) return; const a = m.position.clone(), [x, z] = DECK_AT.deeds; await this.tween(.7, k => { m.position.lerpVectors(a, V(x, .8, z), k); m.scale.setScalar(2.6 - 1.6 * k); m.rotation.x = .9 * (1 - k); }); this.#dropLot(); }
+  #dropLot() { if (this.lot) this.scene.remove(this.lot); this.lot = null; }
   // Alle liegenden Besitzkarten gleiten an ihren neuen Platz; ids fliegen in hohem Bogen
   async #relay(S, dur, ids = []) {
     const L = Object.entries(this.deeds).filter(([id]) => S.own[id]).map(([id, { m }]) => { const s = this.seat(S.own[id].o); return { m, a: m.position.clone(), b: this.#deedAt(S, +id), r: m.rotation.y, q: turnTo(m.rotation.y, s.yaw), s0: m.scale.x, s1: s.scale, h: ids.includes(+id) ? 4 : 0 }; });
@@ -275,6 +285,7 @@ export class World {
     }
     S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.set(0, tilePose(p.pos).rot, 0); t.scale.setScalar(1.05); this.fx.aura(t, p.aura); this.money(i, p.out ? 0 : p.cash); });
     if (S.slot !== this.slot) { this.slot = S.slot; this.tiles[SLOT].material.map = this.slotTex[S.slot]; }
+    if (this.lot && this.lot.userData.lot !== S.auction?.id) this.#dropLot(); if (S.auction && !this.lot) this.auction(S.auction.id);
     for (const t of TILES) {
       const o = S.own[t.id], D = this.deeds[t.id];
       if (!o) { if (D) { this.scene.remove(D.m); delete this.deeds[t.id]; } } else { const m = D?.m ?? this.#mesh(this.deedGeo, this.#deedMats(t.id, o.m), 0, 0, 0), s = this.seat(o.o); m.userData.tile = t.id; m.material = this.#deedMats(t.id, o.m); m.position.copy(this.#deedAt(S, t.id)); m.rotation.set(0, s.yaw, 0); m.scale.setScalar(s.scale); this.deeds[t.id] = { m }; }

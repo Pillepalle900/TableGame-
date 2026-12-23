@@ -1,4 +1,4 @@
-// Tel Aviv als Stadtmodell vor dem Panoramafenster des Wohnzimmers. Westen (Meer) liegt links.
+// Tel Aviv als Stadtmodell vor dem Panoramafenster des Penthouses. Westen (Meer) liegt links.
 import * as THREE from 'three';
 import { canvas, texture } from './textures.js';
 
