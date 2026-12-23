@@ -5,6 +5,7 @@ import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { TILES, SLOT, SLOT_FACES, PLAYER_COLORS, CARDS, START_CASH, TOKENS } from './data.js';
 import { tileCanvas, cornerCanvas, cardFront, cardBack, pageEdge, innerCanvas, deedCanvas, deedBack, noteCanvas, NOTES, texture } from './textures.js';
 import { buildRoom, TABLE_Y } from './room.js';
+import { ROOM } from './interior.js';
 import { Mirror } from './reflect.js';
 import { tokenMesh, portrait } from './figures.js';
 import { Cast } from './cast.js';
@@ -15,6 +16,7 @@ import { Scenes } from './scenes.js';
 import { Ambient } from './ambient.js';
 import * as MK from './market.js';
 
+const CAGE = new THREE.Box3(new THREE.Vector3(3.5 - ROOM.w, ROOM.floor + 3, ROOM.n + 3.5), new THREE.Vector3(ROOM.w - 3.5, ROOM.floor + ROOM.h - 2, ROOM.s - 3.5)); // Bewegungsraum der Kamera
 const SIDE = Math.PI / 2; // Startmenü: Blick von der Seite, die ersten beiden Figuren sitzen links und rechts vom Menü
 const TW = 1.75, TD = 3, HALF = TW * 4.5 + TD, MID = HALF - TD / 2, INNER = HALF - TD, TH = .14, RIM = .34, DIE = .82;
 const pick = l => l[Math.floor(Math.random() * l.length)], BIG = 120, BRUTAL = 300; // ab diesen Beträgen gibt es große und ganz große Gefühle
@@ -39,20 +41,20 @@ const GROUPS = ['brown', 'lightblue', 'pink', 'orange', 'red', 'yellow', 'green'
 
 export class World {
   constructor(el, { onTile, onPhone, onWall, tags, mine }) {
-    this.el = el; Object.assign(this, { onTile, onPhone, onWall, mine }); this.phones = []; this.shift = [0, 0]; this.panel = false; this.tweens = []; this.active = 0; this.built = {}; this.tokens = []; this.piles = []; this.deeds = {}; this.time = 0; this.count = 2; this.home = null; this.mode = 'lobby'; this.goal = null; this.focus = null;
+    this.el = el; this.still = still; Object.assign(this, { onTile, onPhone, onWall, mine }); this.phones = []; this.shift = [0, 0]; this.panel = false; this.tweens = []; this.active = 0; this.built = {}; this.tokens = []; this.piles = []; this.deeds = {}; this.time = 0; this.count = 2; this.home = null; this.mode = 'lobby'; this.goal = null; this.focus = null;
     this.icons = TOKENS.map((_, i) => portrait(i)); this.fulls = TOKENS.map((_, i) => portrait(i, true));
     const R = this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = .86; el.appendChild(R.domElement);
-    const scene = this.scene = new THREE.Scene(); scene.background = new THREE.Color('#cfe0ec'); scene.fog = new THREE.Fog('#cfe0ec', 190, 640);
+    const scene = this.scene = new THREE.Scene(); scene.background = new THREE.Color('#cfe0ec'); scene.fog = new THREE.Fog('#cfe0ec', 4000, 9000);
     const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .38; pm.dispose();
-    this.camera = new THREE.PerspectiveCamera(40, 1, .5, 1600); scene.add(this.camera);
+    this.camera = new THREE.PerspectiveCamera(40, 1, .5, 9000); scene.add(this.camera);
     const sun = this.sun = new THREE.DirectionalLight('#fff4e4', 2.35); sun.position.set(-10, 34, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .05; sun.shadow.radius = 4;
     Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32, near: 2, far: 75 }); this.hemi = new THREE.HemisphereLight('#e6eefc', '#c9ced3', 1.05); scene.add(sun, this.hemi);
 
     const C = this.controls = new OrbitControls(this.camera, R.domElement);
-    Object.assign(C, { enableDamping: true, dampingFactor: .08, minDistance: 6, maxDistance: 80, maxPolarAngle: 1.4, screenSpacePanning: false });
+    Object.assign(C, { enableDamping: true, dampingFactor: .08, minDistance: 6, maxDistance: 150, maxPolarAngle: 1.4, screenSpacePanning: false });
     C.addEventListener('start', () => { this.goal = null; });
-    C.addEventListener('change', () => { const far = ['wall', 'lift', 'hall', 'sky', 'follow', 'dark'].includes(this.mode), m = far ? 52 : 28; C.target.x = THREE.MathUtils.clamp(C.target.x, -m, m); C.target.z = THREE.MathUtils.clamp(C.target.z, -m, m); C.target.y = THREE.MathUtils.clamp(C.target.y, far ? -8 : 0, 14); });
+    C.addEventListener('change', () => { const far = ['wall', 'lift', 'hall', 'sky', 'follow', 'dark'].includes(this.mode), m = far ? 70 : 28; C.target.x = THREE.MathUtils.clamp(C.target.x, -m, m); C.target.z = THREE.MathUtils.clamp(C.target.z, -m, m); C.target.y = THREE.MathUtils.clamp(C.target.y, far ? -8 : 0, 14); });
 
     this.#board(); this.#dice(); this.#picking();
     this.fx = new Effects(this, { top: TH, city: this.room.userData.city, poses: TILES.map(t => tilePose(t.id)) });
@@ -72,7 +74,7 @@ export class World {
   #board() {
     const an = this.an = this.renderer.capabilities.getMaxAnisotropy(), print = new THREE.Color(.875, .925, .95), std = (o, r = .55) => new THREE.MeshStandardMaterial({ roughness: r, ...o });
     this.mirror = new Mirror(TABLE_Y, matchMedia('(pointer: coarse)').matches ? 640 : 1280); this.room = buildRoom(an, this.mirror); this.scene.add(this.room);
-    this.wall = new Wall(an); this.wall.root.position.set(-25, 5.4, 50.6); this.wall.root.rotation.y = Math.PI; this.scene.add(this.wall.root); this.wallAt = this.wall.root.position.clone();
+    this.wall = new Wall(an); this.wall.root.position.set(-19, 9.6, ROOM.s - 2.4); this.wall.root.scale.setScalar(1.25); this.wall.root.rotation.y = Math.PI; this.scene.add(this.wall.root); this.wallAt = this.wall.root.position.clone();
     const blue = std({ color: '#1d6fd0' }), S = (HALF + RIM) * 2; this.#mesh(new THREE.BoxGeometry(S, .22, S), blue, 0, TABLE_Y + .11, 0);
     this.#mesh(new THREE.PlaneGeometry(INNER * 2, INNER * 2).rotateX(-Math.PI / 2), std({ map: texture(innerCanvas(), an), color: print /* gleicht das helle Raumlicht aus, damit die Brettfarbe stimmt */ }), 0, TH, 0).castShadow = false;
     const glowTex = texture((() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(7px)'; g.fillStyle = '#fff'; g.fillRect(9, 12, 46, 104); return c; })());
@@ -105,7 +107,6 @@ export class World {
   #tick(dt) {
     this.time += dt;
     for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k === 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.res(); } }
-    this.room.userData.tick(this.time);
     if (this.goal) {
       const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = SIDE + Math.sin(this.time * .12) * .22; else if (this.mode === 'orbit' && !still) G.yaw += dt * .42; else if (this.mode === 'follow') Object.assign(G, this.#follow(this.arg));
       const yaw = turnTo(c.yaw, G.yaw), L = THREE.MathUtils.lerp; this.#place({ at: c.at.lerp(G.at, k), yaw: L(c.yaw, yaw, k), pitch: L(c.pitch, G.pitch, k), dist: L(c.dist, G.dist, k) });
@@ -115,7 +116,13 @@ export class World {
       if (Math.abs(S[0]) + Math.abs(S[1]) > .5) this.camera.setViewOffset(w, h, S[0], S[1], w, h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
     this.wall.tick(dt, this.time); this.phones.forEach(p => p.tick(dt, this.time));
-    if (this.controls.enabled) this.controls.update(); const jolt = this.scenes.jolt(dt); if (jolt && !still) this.camera.position.add(jolt); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.ambient.tick(dt); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera); if (jolt && !still) this.camera.position.sub(jolt);
+    if (this.slack && !this.goal) this.camera.position.copy(this.slack); if (this.controls.enabled) this.controls.update(); this.#cage(); this.room.userData.follow(this.camera); const jolt = this.scenes.jolt(dt); if (jolt && !still) this.camera.position.add(jolt); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.ambient.tick(dt); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera); if (jolt && !still) this.camera.position.sub(jolt);
+  }
+  // Die Kamera bleibt im Zimmer: Stößt sie an Wand, Fenster, Decke oder Boden, rückt sie entlang der Blickrichtung heran und danach wieder zurück
+  #cage() {
+    const c = this.camera, t = this.controls.target, L = CAGE, d = c.position.clone().sub(t), dist = d.length(); let k = 1; for (const a of ['x', 'y', 'z']) { t[a] = THREE.MathUtils.clamp(t[a], L.min[a], L.max[a]); if (d[a] > 0) k = Math.min(k, (L.max[a] - t[a]) / d[a]); else if (d[a] < 0) k = Math.min(k, (L.min[a] - t[a]) / d[a]); }
+    if (k >= 1 || this.goal) this.slack = null; else { const far = Math.min(dist, this.slack ? this.reach : dist); this.reach = far; this.slack = t.clone().addScaledVector(d, far / dist); }
+    if (k < 1) c.position.copy(t).addScaledVector(d, Math.max(k, .02)); c.lookAt(t);
   }
   // Kamera bleibt auf der anderen Tischseite und schwenkt mit der gehenden Figur mit
   #follow(i) { const p = this.cast.list[i]?.at ?? { x: 0, z: 30 }, tall = this.camera.aspect < 1; return { at: V(p.x * .86, 2, p.z * .86), yaw: Math.atan2(-p.x, -p.z), pitch: .2, dist: tall ? 62 : 50 }; }
@@ -133,8 +140,8 @@ export class World {
     if (mode === 'lobby') g = { at: V(0, 3, 0), yaw: SIDE, pitch: .22, dist: tall ? 60 : 52 };
     else if (mode === 'top') g = { at: V(0, 0, 0), yaw, pitch: 1.53, dist: Math.max(HALF + 1, (HALF + 1) / a) / this.tan };
     else if (mode === 'tile') { const p = tilePose(arg), inn = p.corner ? 1 : 1.7; g = { at: V(p.x - Math.sin(p.rot) * inn, 0, p.z - Math.cos(p.rot) * inn), yaw: p.rot, pitch: .98, dist: tall ? 15 : 12.5 }; }
-    else if (mode === 'wall') g = { at: V(-25, tall ? 5.4 : 7.6, 50), yaw: Math.PI, pitch: .18, dist: Math.max(13, 20 / a) / this.tan };
-    else if (mode === 'lift') g = { at: V(40, 4, 52), yaw: Math.PI + .2, pitch: .05, dist: tall ? 60 : 62 };
+    else if (mode === 'wall') g = { at: V(-19, tall ? 9.6 : 11.5, ROOM.s - 3.5), yaw: Math.PI, pitch: .12, dist: Math.min(148, Math.max(15.5, 24.4 / a) / this.tan) };
+    else if (mode === 'lift') g = { at: V(40, 4, ROOM.s - 3.5), yaw: Math.PI + .2, pitch: .05, dist: tall ? 60 : 62 };
     else if (mode === 'hall') g = { at: V(tall ? 12 : 7, tall ? 0 : 1, tall ? 12 : 7), yaw: Math.PI * 1.25, pitch: .34, dist: tall ? 66 : 60 };
     else if (mode === 'follow') g = this.#follow(arg);
     else if (mode === 'sky') g = { at: V(0, tall ? 18 : 17.5, -30), yaw: 0, pitch: -.05, dist: 50 }; // von unten nach oben durch die Fensterfront
@@ -264,6 +271,8 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
     play('bill'); if (B) { C.do(to, 'rake', 1.1); if (A) setTimeout(() => this.look('seat', 3.8, false, to), 380); } await this.#fly(from, to, n);
     if (B && big && A) { this.look('player', 3.8, false, to); if (brutal && C.mayRise(to)) C.do(to, 'triumph', 2.2); else C.seq(to, pick([[['cheer', 1.7]], [['pump', 1.5]], [['laugh', 1.8]], [['spin', 1.7]], [['clap', 1.5]]])); await this.wait(1.25); } else if (B) C.do(to, 'thumb', 1.2);
   }
+  // Kurze Geldszene vor jeder beteiligten Figur; der Ablauf wartet nur, bis man sie erkannt hat
+  async purse(list, kinds, icon) { list.forEach(([i, n]) => { if (!this.piles[i]) return; const k = Math.max(0, bills(Math.abs(n)).findLastIndex(x => x)); this.fx.purse(kinds[n > 0 ? 0 : 1], icon, n, this.#desk(i, 0, 2.75, .3).setY(TABLE_Y + .1), this.seat(i).yaw, this.noteMat[k]); }); await this.wait(.9); }
   async gather(list, to) { const T = typeof to === 'number'; this.look(to === 'pot' ? 'orbit' : T ? 'seat' : 'home', 3.6, false, T ? to : undefined); list.forEach(([i]) => this.cast.do(i, 'slide', 1.3)); if (T) this.cast.seq(to, [['rake', 1.4], [pick(['cheer', 'pump', 'clap']), 1.6]]); await this.wait(.5); play('gather'); await Promise.all(list.map(([i, n], j) => this.#fly(i, to, n, j * .09))); this.fx.burst(this.#at(to, 2), { n: 30 }); }
   async jackpot(i, n) { const p = tilePose(20), at = V(p.x, TH + .4, p.z); this.look('tile', 3.6, false, 20); await this.wait(.5); play('jackpot'); this.fx.confetti({ at, n: 160, gold: true, burst: true }); this.fx.burst(at, { n: 60, up: 7 }); await this.wait(1.1); this.look('home', 3.6); const parts = Math.min(5, 1 + Math.floor(n / 60)); this.pot(0); this.look('player', 3.6, false, i); this.cast.seq(i, [['cheer', 2], ['spin', 1.8]]); this.cast.all(['clap', 'awe', 'shrug'], 1.8, [i]); await Promise.all(Array.from({ length: parts }, (_, j) => this.#fly('pot', i, Math.ceil(n / parts), j * .12))); await this.wait(.9); }
   pot(n) { // sichtbarer Geldstapel auf Free Parking

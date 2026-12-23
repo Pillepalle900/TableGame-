@@ -1,6 +1,6 @@
 // Sichtbare Effekte: Banner, Konfetti, Funken, Lichtbögen, Schabbat-Stimmung, Schere, Haftkäfig, aufklappende Stadt.
 import * as THREE from 'three';
-import { canvas, texture, bannerCanvas } from './textures.js';
+import { canvas, texture, bannerCanvas, FONT } from './textures.js';
 import { PLAYER_COLORS } from './data.js';
 import { play } from './audio.js';
 
@@ -96,6 +96,36 @@ export class Effects {
   pulse(at, color = '#ffffff', size = 2.2, life = .7) {
     const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false })); m.position.set(at.x, this.top + .04, at.z); this.scene.add(m);
     this.#run(life, (_, k) => { m.scale.setScalar(.2 + size * (1 - (1 - k) ** 2)); m.material.opacity = (1 - k) * .9; }, () => { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
+  }
+  // Kleine Geldszene auf dem Tisch vor einer Figur: Symbol springt auf, dazu ein kurzer Effekt. n > 0 = Einnahme. at: Mitte der Geldreihe, yaw: Blickrichtung des Platzes
+  purse(kind, icon, n, at, yaw, note) {
+    const S = this.scene, plus = n > 0, tone = plus ? '#35c96f' : '#ff5a4d', G = new THREE.Group(), big = Math.min(1, Math.log10(Math.abs(n) + 1) / 3), own = [], L = 1.9; G.position.copy(at); G.rotation.y = yaw; S.add(G);
+    const hold = o => { own.push(o); return o; }, mesh = (g, m) => { const o = new THREE.Mesh(hold(g), hold(m)); G.add(o); return o; }, flat = o => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, ...o });
+    const map = hold(texture(canvas(512, 224, (g, w, h) => { g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.fillStyle = 'rgba(16,24,33,.94)'; g.beginPath(); g.roundRect(70, 44, w - 90, h - 88, 68); g.fill(); g.lineWidth = 7; g.strokeStyle = tone; g.stroke(); g.beginPath(); g.arc(112, h / 2, 88, 0, 7); g.fill(); g.stroke(); g.shadowBlur = 0; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = `98px ${FONT}, sans-serif`; g.fillText(icon, 112, h / 2 + 8); const t = `${plus ? '+' : '−'}${Math.abs(n)}$`; let s = 92; do g.font = `600 ${s -= 4}px ${FONT}`; while (g.measureText(t).width > 250); g.fillStyle = tone; g.fillText(t, 344, h / 2 + 5); }), 2));
+    const sign = new THREE.Sprite(hold(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }))); sign.renderOrder = 9; G.add(sign); const near = THREE.MathUtils.clamp(this.w.camera.position.distanceTo(at) / 30, .85, 1.7), way = V(Math.cos(yaw), 0, -Math.sin(yaw)).dot(V(1, 0, 0).applyQuaternion(this.w.camera.quaternion)) < 0 ? -1 : 1; // weit weg etwas größer; Kurven laufen immer von links nach rechts
+    const bob = k => { const e = k < .16 ? Math.max(.01, back(k / .16)) : k > .84 ? Math.max(.01, 1 - (k - .84) / .16) : 1; sign.scale.set(6.4 * e * near, 2.8 * e * near, 1); sign.position.y = 4.2 + (plus ? 1.1 : -.5) * k + .08 * Math.sin(this.time * 5); }; bob(0); let step = () => {};
+    if (this.w.still) { /* nur das Symbol */ }
+    else if (kind === 'coins' || kind === 'spend') { // Münzen sprudeln auf den Stapel oder springen davon
+      const c = Math.round(10 + 22 * big), I = new THREE.InstancedMesh(hold(new THREE.CylinderGeometry(.34, .34, .09, 20)), this.gold, c), M = new THREE.Matrix4(), q = new THREE.Quaternion(), E = new THREE.Euler(), s = V(1, 1, 1); I.castShadow = true; I.frustumCulled = false; G.add(I);
+      const P = Array.from({ length: c }, (_, i) => { const a = rnd(0, 6.283), r = rnd(.4, 1); return plus ? { d: i / c * .55, x: rnd(-5, 5), y: rnd(6, 8.5), z: rnd(-1, 1), vx: 0, vz: 0, vy: -2, w: rnd(6, 14), a } : { d: i / c * .3, x: rnd(-2, 2), y: .2, z: 0, vx: Math.cos(a) * 3.4 * r, vz: -2.4 - 3 * r, vy: rnd(6, 9), w: rnd(8, 16), a }; });
+      step = (dt, k) => { const t = k * L; P.forEach((p, i) => { if (t > p.d) { p.vy -= 26 * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt; if (p.y < .06) { p.y = .06; p.vy = p.vy < -3 ? p.vy * -.38 : 0; p.vx *= .6; p.vz *= .6; p.w *= .5; } } const lie = p.y <= .07 && !p.vy; E.set(lie ? 0 : t * p.w + p.a, p.a, 0); I.setMatrixAt(i, M.compose(V(p.x, p.y + i * .0004, p.z), q.setFromEuler(E), s.setScalar(t < p.d ? .001 : k > .8 ? Math.max(.001, (1 - k) / .2) : 1))); }); I.instanceMatrix.needsUpdate = true; }; own.push(I);
+    } else if (kind === 'rain' || kind === 'fly' || kind === 'burn') { // Scheine: segeln herab, flattern davon oder verbrennen
+      const c = Math.round(5 + 9 * big), B = Array.from({ length: c }, (_, i) => { const m = new THREE.Mesh(this.w.noteGeo, hold(note.clone())); m.material.transparent = true; m.scale.setScalar(.72); m.castShadow = kind !== 'burn'; G.add(m); return { m, d: i / c * .5, x: rnd(-4.6, 4.6), z: rnd(-1.4, .6), p: rnd(0, 6), s: rnd(.8, 1.25), r: rnd(-.6, .6) }; });
+      if (kind === 'burn') B.forEach(b => { b.f = new THREE.Sprite(hold(new THREE.SpriteMaterial({ map: this.dot, color: '#ff8a2a', ...add }))); G.add(b.f); });
+      step = (_, k) => { const t = k * L; for (const b of B) { const u = THREE.MathUtils.clamp((t - b.d) / 1.15, 0, 1), sw = Math.sin(t * 5 * b.s + b.p); b.m.visible = u > 0 && u < 1 || kind === 'rain' && u === 1; let o = 1;
+        if (kind === 'rain') { b.m.position.set(b.x + sw * .8 * (1 - u), .1 + 7 * (1 - u) ** 1.3, b.z); b.m.rotation.set(sw * .7 * (1 - u), b.r, Math.cos(t * 4 + b.p) * .5 * (1 - u)); o = Math.min(1, u * 5, (1 - k) * 6); }
+        else if (kind === 'fly') { b.m.position.set(b.x * (1 + u * .6) + sw * .7 * u, .15 + 7.5 * u ** 1.4, b.z - 5 * u * u); b.m.rotation.set(sw * 1.1 * u, b.r + u * 2.4 * Math.sign(b.x), Math.cos(t * 6 + b.p) * u); o = Math.min(1, (1 - u) * 2.5); }
+        else { b.m.position.set(b.x, .15 + .9 * u, b.z); b.m.rotation.set(sw * .15, b.r, sw * .2 * u); b.m.scale.set(.72 * (1 - u * .75), .72, .72 * (1 - u * .6)); b.m.material.color.setScalar(Math.max(.05, 1 - u * 1.3)); o = Math.min(1, (1 - u) * 3); b.f.visible = b.m.visible; b.f.position.set(b.x + sw * .15, .5 + 1.7 * u, b.z); b.f.scale.set(1.5 * Math.sin(u * 3.14), 2.4 * Math.sin(u * 3.14), 1); }
+        b.m.material.opacity = o; } };
+    } else if (kind === 'chart') { // Kursbalken wachsen oder fallen, darüber ein Pfeil
+      const bars = [0, 1, 2, 3, 4].map(i => { const m = mesh(new THREE.BoxGeometry(.8, 1, .8).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: tone, roughness: .35, transparent: true })); m.position.x = way * (-2.4 + i * 1.2); m.castShadow = true; m.userData.h = (plus ? .5 + i * .55 : 2.7 - i * .55) + rnd(-.1, .1); return m; });
+      step = (_, k) => { const t = k * L; bars.forEach((m, i) => { const u = THREE.MathUtils.clamp((t - i * .1) / .4, .001, 1); m.scale.y = Math.max(.01, m.userData.h * (plus ? back(u) : 1.15 - .15 * back(u))); m.material.opacity = Math.min(1, u * 4, (1 - k) * 5); }); };
+    } else { // Stempel kracht auf den Tisch
+      const st = new THREE.Group(), wood = hold(new THREE.MeshStandardMaterial({ color: '#7a3f22', roughness: .4 })), iron = hold(new THREE.MeshStandardMaterial({ color: '#2b2f35', roughness: .4, metalness: .5 })), part = (g, m, y) => { const o = new THREE.Mesh(hold(g), m); o.position.y = y; o.castShadow = true; st.add(o); }; part(new THREE.BoxGeometry(3.4, .5, 1.7), iron, .25); part(new THREE.CylinderGeometry(.32, .5, 1.4, 20), wood, 1.2); part(new THREE.SphereGeometry(.62, 20, 14), wood, 2.1); G.add(st);
+      const ink = mesh(new THREE.PlaneGeometry(4.4, 2.2).rotateX(-Math.PI / 2), flat({ map: hold(texture(canvas(256, 128, (g, w, h) => { g.strokeStyle = g.fillStyle = '#d3221c'; g.lineWidth = 9; g.beginPath(); g.roundRect(10, 10, w - 20, h - 20, 14); g.stroke(); g.font = `700 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BEZAHLT', w / 2, h / 2 + 4); }), 2)), opacity: 0 })); ink.position.set(0, .12, 0); ink.rotation.y = .09; let hit = false;
+      step = (_, k) => { const t = k * L, y = t < .28 ? 6 * (1 - (t / .28) ** 2) : t < .5 ? 0 : 7 * ((t - .5) / .5) ** 1.6; st.position.y = .12 + y; st.visible = t < 1; st.rotation.y = .09; ink.material.opacity = t < .28 ? 0 : Math.min(.92, (1 - k) * 4); if (t >= .28 && !hit) { hit = true; play('tableslam', .6); this.burst(G.position.clone().setY(this.top + .1), { color: '#8d867b', dust: true, n: 22, size: .5, speed: 4, up: 1.4, life: .6 }); } };
+    }
+    if (plus && !this.w.still) this.pulse(at, tone, 5, .8); step(0, 0); this.#run(L, (dt, k) => { bob(k); step(dt, k); }, () => { S.remove(G); own.forEach(o => o.dispose?.()); });
   }
   // Leuchtende Bögen verbinden die Figuren reihum
   arcs(points, secs = 3) {

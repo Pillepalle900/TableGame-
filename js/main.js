@@ -8,6 +8,7 @@ import { deedCanvas, deedBack, loadLogo } from './textures.js';
 import { Phone } from './phone.js';
 import { Mailbox, cleanText, canWrite } from './messages.js';
 import * as MK from './market.js';
+import { WHY, reason, total } from './purse.js';
 
 const $ = id => document.getElementById(id), dlg = $('dlg'), SAVE = 'operation-telaviv-local';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -60,7 +61,7 @@ function market(e, all) {
   else if (e.t === 'requote') { if (mine(e.p) && phone.who === e.p) { phone.settle(); toast('Der Kurs hat sich gerade geändert. Bitte noch einmal bestätigen.', true); } }
   else if (e.t === 'stock') { // auch in den noch nicht gezeigten Zwischenständen verbuchen
     all.forEach(s => { const q = s.players[e.p]; q.cash += e.c; if (e.own) q.stocks[e.s] = e.own; else delete q.stocks[e.s]; }); world.money(e.p, view.players[e.p].cash);
-    if (phone.who === e.p) { phone.settle(); sfx.play(e.n > 0 ? 'bought' : 'sold'); } render(); float(e.p, e.c);
+    if (phone.who === e.p) { phone.settle(); sfx.play(e.n > 0 ? 'bought' : 'sold'); } render(); float(e.p, e.c); if (world.tokens.length && !document.hidden) money([[e.p, e.c]], 'stock', '', false);
   }
 }
 function order(who, s, n) {
@@ -90,7 +91,7 @@ async function drain() {
   busy = true; world.ambient.stop();
   while (queue.length) {
     const [state, ev] = queue.shift(); now = state; const show = view && world.tokens.length && queue.length < 3 && !document.hidden;
-    if (show) { render(); for (const e of ev) await animate(e, state); }
+    if (show) { render(); for (const [j, e] of ev.entries()) await animate(e, ev, j); }
     const first = !view; view = state; now = null;
     if (first && ev.some(e => e.t === 'intro') && !document.hidden) { document.body.classList.add('intro'); world.sync(view, true); render(); try { await world.scenes.intro(); } finally { document.body.classList.remove('intro'); } world.turn(view.cur); render(); await notice(turnText(view.cur), view.cur, 1500, ''); back(); continue; }
     world.sync(view);
@@ -110,14 +111,19 @@ const peek = async run => { document.body.classList.add('peek'); try { await run
 const ARRIVE = { station: 'station', tax: 'tax', slot: 'tax', chest: 'mystery', chance: 'mystery', parking: 'parking', jail: 'visit', gotojail: 'gotojail' };
 const arrival = e => ARRIVE[e.kind] || (e.kind === 'utility' ? (TILES[e.id].icon === 'water' ? 'water' : 'power') : e.kind === 'street' ? (view.own[e.id] && view.own[e.id].o !== e.p ? 'owned' : 'street') : '');
 const cinema = async run => { document.body.classList.add('cine'); try { await run; } finally { document.body.classList.remove('cine'); } }; // ohne Anzeigen, das Handy bleibt benutzbar
-async function animate(e) {
+// Wie bei den großen Ereignissen, nur kleiner: Anlass und Beträge stehen kurz unten, dazu eine Szene am Platz. Zusammengehörige Buchungen (Zahler und Empfänger) laufen gemeinsam.
+let slip; function money(list, k, note, seen = true) {
+  const [icon, title, up, down] = WHY[k]; if (seen) { const C = $('purse'); C.innerHTML = `<h2>${icon} ${title}${note ? `<small>${esc(note)}</small>` : ''}</h2><p>${list.map(([i, n]) => `<span style="--c:${PLAYER_COLORS[i]}">${esc(view.players[i].name)} <b class="${n > 0 ? 'plus' : 'minus'}">${n > 0 ? '+' : '−'}${Math.abs(n)}$</b></span>`).join('')}</p>`; C.className = list.some(([, n]) => n > 0) ? 'plus' : 'minus'; C.hidden = true; void C.offsetWidth; C.hidden = false; clearTimeout(slip); slip = setTimeout(() => { C.hidden = true; }, 1900); }
+  return world.purse(list, [up, down], icon);
+}
+async function animate(e, ev = [e], j = 0) {
   if (e.t === 'roll') { world.active = e.p; await world.rollDice(e.d, e.seed); view.dice = e.d; }
   else if (e.t === 'move') { view.players[e.p].pos = e.to; await world.moveToken(e.p, e.from, e.to, e.back); }
   else if (e.t === 'jail') { await world.jail(e.p, e.streak); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
   else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000, e.p); await p; card = null; render(); }
   else if (e.t === 'note') await notice(e.m, e.p, 1500, 'note', true);
   else if (e.t === 'pay') { if (e.from !== null) sfx.music(e.to === null ? 'payBank' : 'payPlayer'); await world.pay(e.from, e.to, e.n); }
-  else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); float(e.p, e.n); }
+  else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); float(e.p, e.n); if (ev[j + 1]?.t !== 'cash') { let a = j; while (ev[a - 1]?.t === 'cash') a--; const l = total(ev.slice(a, j + 1)), r = reason(ev, a, j); if (l.length) await money(l, r.k, r.note); } }
   else if (e.t === 'dividend') { sfx.play('dividend'); toast(`${view.players[e.p].name}: Dividende von ${e.from.join(', ')}`, false, 2600, ''); }
   else if (e.t === 'land') await world.land(e.id, arrival(e), PLAYER_COLORS[e.p]);
   else if (e.t === 'go') await world.go();

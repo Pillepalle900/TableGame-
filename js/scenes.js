@@ -14,7 +14,7 @@ export class Scenes {
   #route(i) {
     const s = this.w.cast.list[i].seat, side = ((Math.round(s.yaw / (PI / 2)) % 4) + 4) % 4, e = side === 0 || side === 3 ? 1 : -1, at = (x, r) => V(x, 0, r).applyAxisAngle(UP, s.yaw); // 0 = Fahrstuhlseite, 1 = rechts, 2 = gegenüber, 3 = links
     const ring = [[V(37, 0, RING)], [V(RING + .5, 0, 36)], [V(RING + .5, 0, 36), V(RING, 0, -RING)], [V(37, 0, RING), V(-RING, 0, RING)]][side];
-    return { door: V(LIFT.x, 0, LIFT.z - 6), ring, turn: at(s.off + e * 8.4, RING), beside: at(s.off + e * 7, 32), seat: at(s.off, STAND), yaw: s.yaw + PI, back: at(s.off, 36), len: 14 + abs(s.off) + [30, 32, 104, 104][side] };
+    return { door: V(LIFT.x, 0, LIFT.z - 6), ring, turn: at(s.off + e * 8.4, RING), beside: at(s.off + e * 7, 32), seat: at(s.off, STAND), yaw: s.yaw + PI, back: at(s.off, 36), len: 14 + abs(s.off) + [48, 50, 122, 122][side] };
   }
   async #doors(open) { const w = this.w, a = open ? 0 : 1; play('doors'); await w.tween(1.15, k => this.lift.set(a + (1 - 2 * a) * k)); }
 
@@ -63,7 +63,7 @@ export class Scenes {
 
   // ---------- Himmel ----------
   // Blaue Stunde, damit Lichtspuren am Himmel zu sehen sind. 0 = wie vorher
-  #dim(k) { const w = this.w, S = w.scene, sky = w.room.userData.sky, D = this.dimmed ??= { sky: sky.color.clone(), fog: S.fog.color.clone(), sun: w.sun.intensity, hemi: w.hemi.intensity, to: new THREE.Color('#46618f') }, c = D.to; const mix = (o, b) => o.setRGB(b.r * (1 - k + k * c.r), b.g * (1 - k + k * c.g), b.b * (1 - k + k * c.b)); mix(sky.color, D.sky); mix(S.fog.color, D.fog); S.background.copy(S.fog.color); w.sun.intensity = D.sun * (1 - .65 * k); w.hemi.intensity = D.hemi * (1 - .4 * k); if (!k) { this.dimmed = null; w.fx.dusk = w.fx.night ? .99 : .01; } }
+  #dim(k) { const w = this.w, S = w.scene, sky = w.room.userData.sky, D = this.dimmed ??= { sky: sky.color.clone(), fog: S.fog.color.clone(), sun: w.sun.intensity, hemi: w.hemi.intensity, to: new THREE.Color('#46618f') }, c = D.to; const mix = (o, b) => o.setRGB(b.r * (1 - k + k * c.r), b.g * (1 - k + k * c.g), b.b * (1 - k + k * c.b)); mix(sky.color, D.sky); mix(S.fog.color, D.fog); S.background.copy(S.fog.color); w.sun.intensity = D.sun * (1 - .65 * k); w.hemi.intensity = D.hemi * (1 - .4 * k); w.room.userData.dim(); if (!k) { this.dimmed = null; w.fx.dusk = w.fx.night ? .99 : .01; } }
   #watch(at, sec) { const C = this.w.cast; C.stand(-1); C.list.forEach((a, i) => { a.act = null; C.peek(i, 'sky', at, sec); }); }
   #plane() { // Düsenjäger aus wenigen Formen, Nase zeigt nach +x
     if (this.jetG) return this.jetG; const G = new THREE.Group(), env = this.w.scene.environment, grey = new THREE.MeshStandardMaterial({ color: '#7d8894', roughness: .45, metalness: .35, envMap: env, side: THREE.DoubleSide, fog: false }), dark = new THREE.MeshStandardMaterial({ color: '#222a33', roughness: .15, metalness: .5, envMap: env, fog: false }), add = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); G.add(o); return o; };
