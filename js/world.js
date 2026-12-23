@@ -12,6 +12,7 @@ import { play } from './audio.js';
 import { Effects } from './effects.js';
 import { Wall, Handset } from './gadgets.js';
 import { Scenes } from './scenes.js';
+import { Ambient } from './ambient.js';
 import * as MK from './market.js';
 
 const SIDE = Math.PI / 2; // Startmenü: Blick von der Seite, die ersten beiden Figuren sitzen links und rechts vom Menü
@@ -57,7 +58,7 @@ export class World {
     this.fx = new Effects(this, { top: TH, city: this.room.userData.city, poses: TILES.map(t => tilePose(t.id)) });
     { const p = tilePose(10), o = V(.45, 0, -.42).applyAxisAngle(UP, p.rot); this.fx.cage.position.set(p.x + o.x, TH, p.z + o.z); this.fx.cage.rotation.y = p.rot; }
     this.cast = new Cast(scene, { still, tags, seat: i => { const s = this.seat(i); return { yaw: s.yaw, off: Math.sign(s.off) * 7.4 }; }, info: () => ({ active: this.mode === 'lobby' ? -1 : this.active, focus: typeof this.focus === 'function' ? this.focus() : this.focus }) });
-    this.cast.sound = (n, v) => { if (this.mode !== 'lobby') play(n, v); }; this.scenes = new Scenes(this);
+    this.cast.sound = (n, v) => { if (this.mode !== 'lobby') play(n, v); }; this.scenes = new Scenes(this); this.ambient = new Ambient(this, still);
     new ResizeObserver(() => this.resize()).observe(el); this.resize(); this.look('lobby', 1, true);
     let last = performance.now(); R.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); last = now; this.#tick(dt); });
   }
@@ -114,7 +115,7 @@ export class World {
       if (Math.abs(S[0]) + Math.abs(S[1]) > .5) this.camera.setViewOffset(w, h, S[0], S[1], w, h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
     this.wall.tick(dt, this.time); this.phones.forEach(p => p.tick(dt, this.time));
-    if (this.controls.enabled) this.controls.update(); const jolt = this.scenes.jolt(dt); if (jolt && !still) this.camera.position.add(jolt); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera); if (jolt && !still) this.camera.position.sub(jolt);
+    if (this.controls.enabled) this.controls.update(); const jolt = this.scenes.jolt(dt); if (jolt && !still) this.camera.position.add(jolt); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.ambient.tick(dt); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera); if (jolt && !still) this.camera.position.sub(jolt);
   }
   // Kamera bleibt auf der anderen Tischseite und schwenkt mit der gehenden Figur mit
   #follow(i) { const p = this.cast.list[i]?.at ?? { x: 0, z: 30 }, tall = this.camera.aspect < 1; return { at: V(p.x * .86, 2, p.z * .86), yaw: Math.atan2(-p.x, -p.z), pitch: .2, dist: tall ? 62 : 50 }; }
@@ -350,7 +351,7 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
     if (this.sig !== sig) {
       this.sig = sig; this.count = S.players.length; this.cast.set(S.players.map(p => p.tok), false); if (!intro) this.cast.enter(); this.tokens.forEach(t => this.scene.remove(t)); this.piles.forEach(p => this.scene.remove(p.g));
       this.tokens = S.players.map(p => { const t = tokenMesh(p.tok); t.traverse(o => { if (o.isMesh) o.material.envMap = this.scene.environment; }); this.scene.add(t); return t; }); this.piles = S.players.map(() => { const g = new THREE.Group(); this.scene.add(g); return { g }; });
-      this.phones.forEach(p => this.scene.remove(p.root, p.halo)); this.phones = S.players.map((_, i) => { const p = new Handset(i, PLAYER_COLORS[i], this.scene.environment), s = this.seat(i), off = Math.sign(s.off) * 7.4; p.rest(V(off + (off ? 5.1 : 7.9), TABLE_Y + .1, 16.8).applyAxisAngle(UP, s.yaw), s.yaw); this.scene.add(p.root, p.halo); this.cast.list[i].ph = p; return p; }); this.drawn = null;
+      this.phones.forEach(p => this.scene.remove(p.root, p.halo)); this.phones = S.players.map((_, i) => { const p = new Handset(i, PLAYER_COLORS[i], this.scene.environment), s = this.seat(i), off = Math.sign(s.off) * 7.4; p.rest(V(off + (off ? 5.1 : 7.9), TABLE_Y + .1, 16.8).applyAxisAngle(UP, s.yaw), s.yaw); this.scene.add(p.root, p.halo); this.cast.list[i].ph = p; return p; }); this.drawn = null; this.ambient.prepare(new Set(S.players.map((_, i) => this.seat(i).yaw)));
     }
     this.market(S);
     S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.set(0, tilePose(p.pos).rot, 0); t.scale.setScalar(1.05); this.fx.aura(t, p.aura); this.money(i, p.out ? 0 : p.cash); });

@@ -59,9 +59,9 @@ export function buildDiorama() {
     white: facade('#e9e6dc', '#64798c', lit(.22), 6, 20, r), glass: facade('#46617d', '#6f93b3', lit(.2), 8, 24, r),
     low: facade('#efeadd', '#7d8d97', lit(.12), 3, 3, r), dark: facade('#20262e', '#39485a', lit(.26), 7, 22, r), sand: facade('#d8c4a2', '#5e6a72', lit(.24), 6, 18, r),
   };
-  const roof = mat('#8d9296'), taken = [];
+  const roof = mat('#8d9296'), taken = [], boxes = [];
   const free = (x, z, m) => !taken.some(([a, c, w]) => Math.abs(a - x) < w + m && Math.abs(c - z) < w + m);
-  const UP = 1.3, tower = (geo, f, x, z, h, w) => { const o = add(geo, [F[f], roof, roof], x, T + h * UP / 2, z); o.scale.y = UP; taken.push([x, z, w]); return o; };
+  const UP = 1.3, tower = (geo, f, x, z, h, w) => { const o = add(geo, [F[f], roof, roof], x, T + h * UP / 2, z); o.scale.y = UP; taken.push([x, z, w]); if (geo.type === 'BoxGeometry') boxes.push([x, z, geo.parameters.width, h * UP, geo.parameters.depth]); return o; };
   const bx = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d); g.clearGroups(); g.addGroup(0, 12, 0); g.addGroup(12, 12, 1); g.addGroup(24, 12, 0); return g; };
   tower(new THREE.CylinderGeometry(.27, .27, 3, 28), 'white', 1.62, .1, 3, .32);
   tower(new THREE.CylinderGeometry(.33, .33, 2.75, 3), 'white', 1.72, .92, 2.75, .34);
@@ -113,6 +113,6 @@ export function buildDiorama() {
   // Brücken über die Autobahn
   for (const z of [-1.2, .8, 1.8]) box(1.25, .035, .13, mat('#77797a'), AYALON(z), T + .07, z);
 
-  root.userData = { tick: t => anim.forEach(f => f(t)) };
+  root.userData = { boxes, tick: t => anim.forEach(f => f(t)) };
   return root;
 }

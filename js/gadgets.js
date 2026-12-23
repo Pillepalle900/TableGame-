@@ -35,6 +35,11 @@ export class Wall {
     const t = this.tape.getContext('2d'); t.fillStyle = '#070b10'; t.fillRect(0, 0, 4096, 64); t.textBaseline = 'middle'; ASSETS.forEach((a, i) => { const x = i * 204.8 + 8, c = change(M, a.s); txt(t, a.s, x, 33, 25, INK, 'left', 600); t.font = `600 25px ${FONT}`; const q = x + t.measureText(a.s).width + 8; txt(t, pct(c), q, 33, 22, tint(c), 'left', 600); }); this.run.needsUpdate = true;
   }
   alert() { this.hot = 7; }
+  // Kurzer Aussetzer: Testbild statt Kurse
+  glitch(on) {
+    this.test ??= texture(canvas(512, 256, (g, W, H) => { ['#e8e8e8', '#e6d233', '#2fc9cf', '#36b34a', '#c23fae', '#d2342f', '#2b49c8'].forEach((c, i) => { g.fillStyle = c; g.fillRect(i * W / 7, 0, W / 7 + 1, H * .72); }); g.fillStyle = '#10151c'; g.fillRect(0, H * .72, W, H); for (let i = 0; i < 12; i++) { g.fillStyle = `hsl(0 0% ${i * 9}%)`; g.fillRect(i * W / 12, H * .8, W / 12 + 1, H * .12); } g.textBaseline = 'middle'; g.fillStyle = '#10151c'; g.fillRect(W / 2 - 92, H * .3, 184, 48); txt(g, 'KEIN SIGNAL', W / 2, H * .3 + 26, 26, '#fff', 'center', 600); }));
+    this.panel.material.map = on ? this.test : this.map; this.bar.visible = !on;
+  }
   tick(dt, time) { this.run.offset.x = (this.run.offset.x + dt * .017) % 1; if (this.hot > 0) { this.hot = Math.max(0, this.hot - dt); this.panel.material.color.setScalar(this.hot ? 1 + .35 * Math.max(0, Math.sin(time * 7)) : 1); } }
 }
 
@@ -63,14 +68,14 @@ export class Handset {
     this.root = new THREE.Group(); this.root.scale.setScalar(1.15); this.body = new THREE.Group(); this.root.add(this.body); this.mat = new THREE.MeshBasicMaterial({ map: K.off, toneMapped: false }); this.mat.color.setScalar(.7);
     add(K.body, std({ color, roughness: .34, metalness: .45 })).castShadow = true; this.face = add(K.face, this.mat, 0, 0, PD / 2 + .004); const dark = std({ color: '#14171b', roughness: .2, metalness: .5 }); add(K.island, dark, .4, 1, -PD / 2 - .02); for (const y of [.8, 1.2]) add(K.lens, dark, .4, y, -PD / 2 - .05); this.body.children.forEach(o => { o.userData.phone = i; });
     this.halo = new THREE.Mesh(K.halo, new THREE.MeshBasicMaterial({ map: K.glow, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })); this.halo.visible = false;
-    this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.from = new THREE.Vector3(); this.open = false; this.k = 0; this.lit = 0; this.buzz = 0; this.mood = 0; this.typing = 0; this.keys = 0; this.glow = 0; this.kind = 'news';
+    this.pos = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.from = new THREE.Vector3(); this.open = false; this.k = 0; this.lit = 0; this.buzz = 0; this.mood = 0; this.typing = 0; this.keys = 0; this.glow = 0; this.held = 0; this.selfie = false; this.pull = 0; this.kind = 'news'; // held: Sekunden in der Hand ohne geöffnetes Handyfenster
   }
   // Ruheplatz auf dem Tisch
   rest(pos, yaw) { this.pos.copy(pos); this.quat.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw - .16)); this.root.position.copy(pos); this.root.quaternion.copy(this.quat); this.halo.position.copy(pos).setY(pos.y - .06); this.halo.rotation.set(-Math.PI / 2, 0, yaw - .16); }
   // kind: news | big (Eilmeldung) | dm (private Nachricht, zeigt nie den Inhalt)
   ring(kind) { this.kind = kind; this.lit = { big: 9, dm: 3.6 }[kind] ?? 5; this.buzz = { big: 1.1, dm: .4 }[kind] ?? .55; this.halo.material.color.set(kind === 'dm' ? '#c9a2ff' : '#ffffff'); }
   tick(dt, time) {
-    this.lit = Math.max(0, this.lit - dt); for (const k of ['buzz', 'typing', 'keys', 'glow']) this[k] = Math.max(0, this[k] - dt); const up = this.k > .42, on = up ? 1 : Math.min(1, Math.max(this.lit, this.glow)), map = up ? (this.typing || this.keys ? kit.chat : kit.app) : this.lit ? (this.kind === 'dm' ? kit.dm : kit.news) : this.glow ? kit.app : kit.off; if (this.mat.map !== map) this.mat.map = map;
+    this.lit = Math.max(0, this.lit - dt); for (const k of ['buzz', 'typing', 'keys', 'glow', 'held']) this[k] = Math.max(0, this[k] - dt); const up = this.k > .42, on = up ? 1 : Math.min(1, Math.max(this.lit, this.glow)), map = up ? (this.typing || this.keys ? kit.chat : kit.app) : this.lit ? (this.kind === 'dm' ? kit.dm : kit.news) : this.glow ? kit.app : kit.off; if (this.mat.map !== map) this.mat.map = map;
     this.mat.color.setScalar(up ? 1.05 : on ? .65 + .6 * on * (.8 + .2 * Math.sin(time * 5)) : .7); this.halo.visible = !up && on > 0 && this.root.visible; this.halo.material.opacity = .75 * on * (.75 + .25 * Math.sin(time * 5));
     this.body.position.x = this.buzz && !up ? Math.sin(time * 95) * .05 : 0; this.body.rotation.z = this.buzz && !up ? Math.sin(time * 71) * .03 : 0;
   }
