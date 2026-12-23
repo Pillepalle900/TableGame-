@@ -55,7 +55,7 @@ export class Scenes {
   // ---------- Erdstoß ----------
   async tremor() {
     const w = this.w, C = w.cast; w.look('orbit', 2.6); await w.wait(.8); play('quake'); C.stand(-1); C.all('brace', 2.8); this.shake = { t: 0, dur: 2.7, amp: .34 };
-    const hop = [...this.loose, ...w.tokens.filter(t => t.visible), ...w.piles.map(p => p.g)].map(o => ({ o, y: o.position.y, z: o.rotation.z, p: rnd(0, 6), f: rnd(15, 21), h: rnd(.18, .42) }));
+    const hop = [...this.loose, ...w.tokens.filter(t => t.visible), ...w.piles.map(p => p.g)].map(o => ({ o, y: o.userData.rest?.p.y ?? o.position.y, z: o.rotation.z, p: rnd(0, 6), f: rnd(15, 21), h: rnd(.18, .42) }));
     await w.tween(2.5, k => { const e = sin(min(1, k * 3) * PI / 2) * (1 - k) ** .7; hop.forEach(({ o, y, z, p, f, h }) => { o.position.y = y + abs(sin(k * f + p)) * h * e; o.rotation.z = z + sin(k * f * 1.7 + p) * .09 * e; if (k === 1) { o.position.y = y; o.rotation.z = z; } }); }, lin); C.all(['shrug', 'settle', 'nod', 'rubhead'], 1.5); await w.wait(1);
   }
   // Kamera wackelt nur im Bild, die eigentliche Position bleibt unberührt

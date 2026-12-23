@@ -1,6 +1,7 @@
 import { TILES, COLORS, PLAYER_COLORS, TOKENS, GLOBAL, HOUSES, HOTELS, tileInfo } from './data.js';
 import * as R from './rules.js';
 import * as net from './net.js';
+import { Pacer, valid } from './gags.js';
 import * as sfx from './audio.js';
 import { World } from './world.js';
 import { deedCanvas, deedBack, loadLogo } from './textures.js';
@@ -81,8 +82,12 @@ function gotDm(m) { if (m && (mode === 'local' || m.from === me || m.to === me) 
 function tell(from, to) { if (view && !document.hidden && !document.body.classList.contains('intro')) world.scheme(from, to); }
 // Nach jeder Szene zurück: zur lesenden Figur oder zum eigenen Platz
 const back = (speed = 3) => (phone.isOpen ? world.look('phone', speed, false, phone.who) : world.look('home', speed));
+// Kleine Randszenen in den Pausen: Der Host würfelt sie aus, alle sehen dieselbe. Im Spielstand steht davon nichts.
+const pacer = new Pacer(), calm = () => !!view && !busy && !document.hidden && !document.body.classList.contains('intro') && !document.body.classList.contains('in-lobby') && view.phase !== 'over';
+function gag(k, who) { if (calm() && valid(k, who, view.players.length)) world.ambient.play(k, who); }
+setInterval(() => { if (mode !== 'local' && mode !== 'host' || !world?.tokens.length) return; const g = pacer.tick(.5, calm(), world.ambient.crew()); if (!g) return; if (mode === 'host') link.gag(g.k, g.who); gag(g.k, g.who); }, 500);
 async function drain() {
-  busy = true;
+  busy = true; world.ambient.stop();
   while (queue.length) {
     const [state, ev] = queue.shift(); now = state; const show = view && world.tokens.length && queue.length < 3 && !document.hidden;
     if (show) { render(); for (const e of ev) await animate(e, state); }
@@ -146,7 +151,7 @@ async function animate(e) {
   else if (e.t === 'bankrupt') { await cinema(world.bankrupt(e.p, view)); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
   else if (e.t === 'win') { sfx.stopMusic(); await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
 }
-function enterGame() { sfx.play('start'); document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; phone.close(); phone.reset(); world.home = mode === 'local' ? null : me; }
+function enterGame() { pacer.reset(); sfx.play('start'); document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; phone.close(); phone.reset(); world.home = mode === 'local' ? null : me; }
 function startLocal(state, fresh) { mode = 'local'; S = R.upgrade(state); view = null; enterGame(); mail.open('operation-telaviv-chat', fresh); receive(structuredClone(S), fresh ? [{ t: 'intro' }] : []); store.set(SAVE, JSON.stringify(S)); }
 
 // ---------- Anzeige ----------
@@ -321,7 +326,7 @@ $('f-online').onsubmit = e => {
   if (!begin('client')) return;
   link = net.join(code, myName(), myTok, {
     lobby: seats, error: m => { if (view) { $('net').textContent = m; $('net').hidden = false; } else fail(m); },
-    dm: gotDm, tell,
+    dm: gotDm, tell, gag,
     seat(i) { me = i; if (!view) room(code); else render(); }, status(on) { if ($('net').hidden !== on) sfx.play(on ? 'join' : 'leave'); $('net').hidden = on; $('net').textContent = 'Verbindung zum Host verloren. Verbinde neu …'; },
     state(s, ev, full) { if (document.body.classList.contains('in-lobby')) { enterGame(); mail.open('chat-' + roomCode, !full); } receive(s, ev, full); },
   });

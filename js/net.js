@@ -54,12 +54,13 @@ export function host(name, tok, cb) {
     names: () => seats.map(s => s.name), toks: () => seats.map(s => s.tok), pick: t => pick(seats[0], t), start() { started = true; },
     state(S, ev) { snapshot = { ...S, decks: undefined }; all({ t: 'state', S: snapshot, ev }); }, // Kartenreihenfolge bleibt beim Host
     dm(i, m) { const s = seats[i]; if (!s) return; s.mail = [...(s.mail ?? []), m].slice(-50); post(s); },
+    gag(k, who) { all({ t: 'gag', k, who }); }, // kleine Randszene, reine Kulisse
     tell(from, to) { all({ t: 'tell', from, to }); }, // für alle sichtbar ist nur, dass jemand schreibt, nie was
     close() { dead = true; clearInterval(beat); peer.destroy(); },
   };
 }
 
-// cb: lobby(seats), seat(i), state(S, ev, full), dm(nachricht), tell(von, an), status(online), error(text)
+// cb: lobby(seats), seat(i), state(S, ev, full), dm(nachricht), tell(von, an), gag(name, figuren), status(online), error(text)
 export function join(code, name, tok, cb) {
   let key = sessionStorage.getItem('seat-' + code); if (!key) { key = crypto.randomUUID?.() || String(Math.random()).slice(2) + Date.now(); sessionStorage.setItem('seat-' + code, key); }
   let peer, conn, seen = 0, dead = false, joined = false, timer;
@@ -74,7 +75,7 @@ export function join(code, name, tok, cb) {
         if (c !== conn) return; seen = Date.now();
         if (m.t === 'no') { dead = true; p.destroy(); return cb.error(m.why); }
         if (m.t === 'seat') { joined = true; cb.status(true); cb.seat(m.i); }
-        else if (m.t === 'lobby') cb.lobby(m.seats); else if (m.t === 'state') cb.state(m.S, m.ev, m.full); else if (m.t === 'dm') cb.dm(m.m); else if (m.t === 'tell') cb.tell(m.from, m.to);
+        else if (m.t === 'lobby') cb.lobby(m.seats); else if (m.t === 'state') cb.state(m.S, m.ev, m.full); else if (m.t === 'dm') cb.dm(m.m); else if (m.t === 'tell') cb.tell(m.from, m.to); else if (m.t === 'gag') cb.gag(m.k, m.who);
       });
       c.on('close', () => { if (c === conn) retry(); });
     });

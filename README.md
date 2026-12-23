@@ -17,6 +17,7 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 - `js/market.js`: Börse: 20 Werte, Nachrichtenvorlagen, Gerüchte, Kauf und Verkauf (ohne Browser-Abhängigkeit)
 - `js/gadgets.js`, `js/phone.js`: Wandmonitor und Smartphones in 3D, Bedienoberfläche des Handys
 - `js/moments.js`, `js/scenes.js`: Zeitplan und Ablauf der Szenen: Ankunft und Abgang per Fahrstuhl, Stromausfall, Beben, Jet, Abfangraketen
+- `js/gags.js`, `js/ambient.js`, `js/quirks.js`: kleine Randszenen in den Pausen: Liste und Zeitplan, Aufführung, Gesten
 - `js/messages.js`: private Nachrichten zwischen zwei Spielern
 - `js/net.js`: Online-Spiel (PeerJS, der Host rechnet)
 - `js/main.js`: Oberfläche und Spielfluss
@@ -29,6 +30,8 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 **Börse:** Jeder kann jederzeit sein Handy aufnehmen (Knopf unten rechts oder Handy auf dem Tisch antippen) und Aktien oder Krypto handeln, auch außerhalb des eigenen Zuges. Kurse folgen nur den erfundenen Meldungen, nie dem Brett: im Schnitt alle zwei bis drei Züge eine Meldung, rund 80 % davon belanglos, höchstens zwei Eilmeldungen je Partie. KO, JPM und AAPL zahlen beim Überqueren von GO 5, 8 und 10 je Anteil. Bei Bankrott wird das Depot zum Tageskurs verkauft.
 
 **Szenen im Raum:** Stromausfall und Beben kommen höchstens zweimal pro Partie, Jet und Abfangraketen ebenso (`PACE` in `js/moments.js`). Sie ändern weder Geld noch Besitz noch Züge.
+
+**Kleine Randszenen:** 40 am Tisch, 18 draußen vor dem Fenster, etwa alle 24 bis 48 beziehungsweise 42 bis 82 Sekunden und nur, wenn gerade nichts passiert (`PACE` in `js/gags.js`). Nichts wiederholt sich, bevor alles Passende einmal dran war. Der Host würfelt aus, alle sehen dieselbe Szene; im Spielstand steht davon nichts.
 
 **Private Nachrichten:** Im Chat des Handys schreibt man genau einem Mitspieler. Der Text steht nie im Spielstand oder Protokoll. Online leitet ihn der Browser des Hosts nur an den Empfänger weiter, die anderen sehen nur, dass jemand tippt.
 

@@ -10,15 +10,20 @@ const SINK = 1.02, TY = (TABLE_Y - FLOOR) / K, EZ = (SEAT - TABLE / 2) / K;
 
 // ---------- Hände: h(Pose, Seite, Raum, Ort, Fingerrichtung, Handfläche, Finger, Zeigefinger, Daumen) ----------
 // Räume: b = am Oberkörper (Höhe ab Hüfte), t = auf dem Tisch (Höhe über der Platte, Tiefe ab Tischkante), k = am Kopf (ab Kopfmitte)
-function h(P, side, sp, at, f, p, curl = .2, idx = curl, th = curl * .6, pole = [.7, -.7, -.35]) { for (const s of side === 'B' ? ['R', 'L'] : [side]) P[s] = { sp, at, f, p, curl, idx, th, pole }; }
-const palms = (P, z = .3, x = .95) => h(P, 'B', 't', [x, .2, z], [-.3, 0, 1], [0, -1, 0], .12);
-const cross = P => { h(P, 'R', 'b', [-.42, 1.32, 1.12], [-1, .12, -.12], [0, 0, -1], .3, .3, .2, [.8, -.6, .1]); h(P, 'L', 'b', [-.38, 1.12, .98], [-1, .1, -.15], [0, 0, -1], .4, .4, .2, [.8, -.6, .1]); };
+export function h(P, side, sp, at, f, p, curl = .2, idx = curl, th = curl * .6, pole = [.7, -.7, -.35]) { for (const s of side === 'B' ? ['R', 'L'] : [side]) P[s] = { sp, at, f, p, curl, idx, th, pole }; }
+export const palms = (P, z = .3, x = .95) => h(P, 'B', 't', [x, .2, z], [-.3, 0, 1], [0, -1, 0], .12);
+export const cross = P => { h(P, 'R', 'b', [-.42, 1.32, 1.12], [-1, .12, -.12], [0, 0, -1], .3, .3, .2, [.8, -.6, .1]); h(P, 'L', 'b', [-.38, 1.12, .98], [-1, .1, -.15], [0, 0, -1], .4, .4, .2, [.8, -.6, .1]); };
 const fold = P => { h(P, 'R', 't', [.3, .24, .55], [-.8, 0, .6], [-.4, -.5, -.6], .55); h(P, 'L', 't', [.34, .24, .5], [-.8, 0, .6], [-.4, -.5, -.6], .45); };
 const fists = (P, y = 0) => h(P, 'B', 'b', [1.15, 2.75 + y, .75], [0, 1, .15], [-1, 0, .1], 1);
 const aim = (P, a, to, curl = 1) => { // ausgestreckter Arm auf einen Punkt im Raum
   if (!to) return; const q = a.g.worldToLocal(to.clone()).sub(a.R.b.hips.position), s = q.x > 0 ? 'L' : 'R', m = s === 'L' ? 1 : -1; q.x -= m * 1.05; q.y -= 2.1; q.normalize(); q.y = clamp(q.y, -.35, .4); if (q.z < .25) q.z = .25; q.normalize();
   h(P, s, 'b', [1.05 + q.x * m * 1.95, 2.05 + q.y * 1.95, q.z * 1.95], [q.x * m, q.y, q.z], [0, -1, 0], curl, 0, .5);
 };
+// Hand s ('R' | 'L') auf einen Punkt am Tisch; near blendet von der Ruhehaltung hinüber. Der Oberkörper geht mit.
+export function touch(P, a, s, p, near = 1, { lift = .24, f = [-.05, -.2, 1], palm = [0, -1, 0], curl = .3 } = {}) {
+  const q = a.g.worldToLocal(p.clone()), m = s === 'L' ? 1 : -1, r = 1 - near, x = q.x * m, z = q.z - EZ + a.P.back - .62;
+  h(P, s, 't', [x * near + .95 * r, max(.2, q.y - TY + a.P.hop + lift + .3 * r), z * near + .3 * r], f, palm, curl); P.lean = max(P.lean, .1 + clamp((q.z - 1.1) / 3.6, 0, .55) * near); P.twist += m * clamp((x - .6) * .22, 0, .42) * near; P.side += m * clamp((x - 1) * .16, 0, .3) * near;
+}
 const count = c => c.shades || c.specs ? 'specs' : c.hat || c.cap || c.scarf ? 'hat' : 'tie';
 const tidy = (P, a, t) => { // Brille, Hut oder Krawatte zurechtrücken
   const w = a.R.c.hat || a.R.c.cap || a.R.c.scarf ? pick2(a, ['hat', count(a.R.c)]) : pick2(a, [count(a.R.c), a.R.c.tie ? 'tie' : count(a.R.c)]), j = sin(t * 9) * .04;
@@ -47,7 +52,7 @@ const STAND = {
 };
 
 // ---------- Gesten: (Pose, Sekunden, Fortschritt 0–1, Figur, Angaben) ----------
-const G = {
+export const G = {
   // Würfeln
   rub: (P, t) => { const s = sin(t * 17) * .16; h(P, 'R', 'b', [.13, 1.5, 1.32 + s], [-.05, .25, 1], [-1, 0, 0], .05); h(P, 'L', 'b', [.13, 1.5, 1.32 - s], [-.05, .25, 1], [-1, 0, 0], .05); P.lean = .28; P.smile = .7; P.brow = .06; P.fast = 26; },
   shake: (P, t) => { const y = sin(t * 27) * .17, x = sin(t * 13.5) * .1; h(P, 'R', 'b', [.16 - x, 1.55 + y, 1.4], [-.35, .1, 1], [-.75, .65, 0], .55, .55, .35); h(P, 'L', 'b', [.16 + x, 1.75 + y, 1.4], [-.35, -.1, 1], [-.75, -.65, 0], .55, .55, .35); P.lean = .2; P.hop = .03 * abs(sin(t * 13)); P.open = .15; P.smile = .6; P.fast = 38; },
@@ -107,7 +112,7 @@ const G = {
 };
 
 // Für diese Gesten braucht man beide Hände: Das Handy wird vorher abgelegt.
-const HANDS = new Set(['rub', 'shake', 'toss', 'slide', 'shove', 'rake', 'claim', 'place', 'read', 'cheer', 'clap', 'spin', 'raise', 'slam', 'cover', 'ruin', 'rage', 'triumph', 'gape', 'plead', 'relief', 'brace', 'push', 'bitter']);
+export const HANDS = new Set(['rub', 'shake', 'toss', 'slide', 'shove', 'rake', 'claim', 'place', 'read', 'cheer', 'clap', 'spin', 'raise', 'slam', 'cover', 'ruin', 'rage', 'triumph', 'gape', 'plead', 'relief', 'brace', 'push', 'bitter']);
 const RISE = new Set(['cheer', 'rage', 'triumph', 'gape', 'plead', 'crow', 'relief', 'ruin']), CALM = 45, X0 = V(0, 0, 0); // springt auf; Sekunden Ruhe danach je Figur
 const REACH = 1.15, STEP = 2 * REACH * K; // Schrittweite
 const GRAB = .42, soft = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -186,14 +191,14 @@ export class Cast {
   }
   // Handy: hingreifen, anheben, lesen, wieder ablegen. k läuft von 0 (liegt) bis 1 (vor dem Gesicht), ab GRAB ist es in der Hand.
   #phone(a, N, A, dt) {
-    const F = a.ph, E = a.eyes; if (E && !A) { E.t += dt; if (E.t > E.sec) a.eyes = null; else if (E.t > 0) { N.see = E.at; N.gaze = 1; if (E.what !== 'buzz') { N.brow = .12; N.open = .22; N.hx -= .06; } else N.hx += .1; } }
-    if (!F) return; if (a.away) return; const want = (F.open || F.typing > 0) && !a.gone && !a.at && !(A && HANDS.has(A.name)) && !(a.hold > 0), k0 = F.k, T = this.time; F.k = clamp(F.k + dt * (want ? .85 : -1)); F.up = want;
+    const F = a.ph, E = a.eyes; if (E && !A) { E.t += dt; if (E.t > E.sec) a.eyes = null; else if (E.t > 0) { N.see = E.at; N.gaze = 1; if (E.what === 'glance') N.brow = .04; else if (E.what !== 'buzz') { N.brow = .12; N.open = .22; N.hx -= .06; } else N.hx += .1; } }
+    if (!F) return; if (a.away) return; const want = (F.open || F.typing > 0 || F.held > 0) && !a.gone && !a.at && !(A && HANDS.has(A.name)) && !(a.hold > 0), k0 = F.k, T = this.time; F.k = clamp(F.k + dt * (want ? .85 : -1)); F.up = want;
     if (k0 < GRAB && F.k >= GRAB) { F.from.copy(F.root.position); F.off = null; this.sound?.('phoneUp'); } if (k0 >= GRAB && F.k < GRAB) this.sound?.('phoneDown'); if (F.k <= 0 || !a.P) return;
     N.fast = 13; if (!A) { palms(N, .3); N.sit = 1; } // im Sitzen lesen
     if (F.k < GRAB || !want) { // Hand auf dem Tisch am Handy, beim Zurückziehen löst sie sich nach oben
       const p = a.g.worldToLocal(X[0].copy(F.pos)), near = want ? soft(F.k / GRAB * 1.6) : F.k < GRAB ? soft(F.k / GRAB) : 1; h(N, 'R', 't', [-p.x * near + .95 * (1 - near), max(.2, p.y - TY + a.P.hop + .24 + .3 * (1 - near)), (p.z - EZ + a.P.back - .62) * near + .3 * (1 - near)], [-.05, -.2, 1], [0, -1, 0], .3); N.lean = max(N.lean, .1 + .5 * near); N.twist = -.4 * near; N.side -= .12 * near; if (!A) { N.see = F.pos; N.gaze = 1; }
     } else {
-      const t = T + a.i * 1.7, swipe = max(0, sin(t * 3.1)) * (sin(t * .7) > -.3 ? 1 : 0), tap = t % 7 < 1.5; h(N, 'R', 'b', [.22, 1.36, 1.62], [-.1, .8, .6], [-.1, .6, -.8], .5, .34, .12 + .5 * swipe, [.8, -.7, .1]);
+      const t = T + a.i * 1.7, swipe = max(0, sin(t * 3.1)) * (sin(t * .7) > -.3 ? 1 : 0), tap = t % 7 < 1.5, u = F.selfie, v = F.pull; if (u) h(N, 'R', 'b', [.72, 2.45, 1.75], [-.2, .9, .4], [-.3, .15, -.95], .5, .34, .2, [.8, -.7, .1]); else h(N, 'R', 'b', [.22 - v * .75, 1.36 + abs(v) * .1, 1.62 - abs(v) * .35], [-.1, .8, .6], [-.1, .6, -.8], .5, .34, .12 + .5 * swipe, [.8, -.7, .1]);
       if (F.typing > 0 || F.keys > 0) { const d = s => .1 + .5 * max(0, sin(T * 13 + s)); h(N, 'R', 'b', [.3, 1.36, 1.6], [-.12, .8, .6], [-.25, .6, -.75], .5, .34, d(0), [.8, -.7, .1]); h(N, 'L', 'b', [.42, 1.36, 1.6], [-.12, .8, .6], [-.25, .6, -.75], .5, .34, d(2.4), [.8, -.7, .1]); N.see = F.root.position; N.gaze = 1; N.hx += .12; N.lean = .12; N.lid = .2; N.smile = (a.salt % 2 ? .6 : .2); N.fast = 18; }
       else if (!A) { if (tap) h(N, 'L', 'b', [.5, 1.3, 1.45], [-.7, .6, .4], [-.5, .3, .8], .85, .05 + .16 * abs(sin(t * 9)), .5, [.8, -.7, .1]); if (!(a.eyes && a.eyes.t > 0)) { N.see = F.root.position; N.gaze = 1; N.hx += .1 + .035 * sin(t * 1.9) + .05 * max(0, sin(t * .9)) * sin(t * 6); } N.lean = .1; N.smile = F.mood > 0 ? .75 : F.mood < 0 ? -.75 : N.smile; N.frown = F.mood < 0 ? .65 : 0; N.brow = F.mood > 0 ? .05 : 0; }
     }
@@ -244,6 +249,6 @@ export class Cast {
     this.#carry(a, dt);
   }
   // Stuhl: folgt der Figur, steht ohne sie am Tisch (in) oder wartet herausgezogen (out)
-  #chair(a, dt, P) { const C = a.chair, z = a.tuck === 'in' ? 3 : a.tuck === 'out' ? -8.2 : (P.back * .9 - clamp(1 - P.sit) * 1.05) * K; C.position.z += (z - C.position.z) * (1 - exp(-dt * (a.tuck ? 4.5 : 8))); C.rotation.y = a.tuck || a.at ? 0 : a.spun || 0; }
+  #chair(a, dt, P) { const C = a.chair, z = a.tuck === 'in' ? 3 : a.tuck === 'out' ? -8.2 : (P.back * .9 - clamp(1 - P.sit) * 1.05) * K; C.position.y = a.act?.name === 'fidget' ? P.hop * K : 0; C.position.z += (z - C.position.z) * (1 - exp(-dt * (a.tuck ? 4.5 : 8))); C.rotation.y = a.tuck || a.at ? 0 : a.spun || 0; }
 }
 const M4 = new THREE.Matrix4(), Q = Array.from({ length: 4 }, () => new THREE.Quaternion()), X = Array.from({ length: 6 }, () => V());
