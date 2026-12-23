@@ -2,7 +2,7 @@
 
 Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem Gerät) oder online über Raum-Code. Zehn Figuren zur Auswahl.
 
-**Spielen:** https://pillepalle900.github.io/monopoly/
+**Spielen:** https://pillepalle900.github.io/TableGame-/
 
 - `js/rules.js`: Spielregeln ohne Browser-Abhängigkeit
 - `js/data.js`: Felder, Karten, Figurennamen
