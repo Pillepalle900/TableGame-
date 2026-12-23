@@ -1,0 +1,183 @@
+// Die Spieler am Tisch: Menschen auf ihren Stühlen mit Haltung, Blick, Gesten, Krone und Namensschild.
+// Jede Geste beschreibt nur Zielwerte; die Figur gleitet dorthin, deshalb gehen alle Bewegungen weich ineinander über.
+import * as THREE from 'three';
+import { person, spec, reach, fingers, LEG, HEAD } from './figures.js';
+import { buildChair, TABLE_Y, FLOOR, TABLE } from './room.js';
+
+const { sin, cos, abs, min, max, PI, hypot, atan2, acos, exp, floor } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a = 0, b = 1) => min(b, max(a, v)), pick = l => l[floor(Math.random() * l.length)], rnd = (a, b) => a + Math.random() * (b - a);
+export const K = 3.6, SEAT = 27.4; // Figureneinheit in Brettmaß, Abstand der Sitze von der Tischmitte
+const SINK = 1.02, TY = (TABLE_Y - FLOOR) / K, EZ = (SEAT - TABLE / 2) / K;
+
+// ---------- Hände: h(Pose, Seite, Raum, Ort, Fingerrichtung, Handfläche, Finger, Zeigefinger, Daumen) ----------
+// Räume: b = am Oberkörper (Höhe ab Hüfte), t = auf dem Tisch (Höhe über der Platte, Tiefe ab Tischkante), k = am Kopf (ab Kopfmitte)
+function h(P, side, sp, at, f, p, curl = .2, idx = curl, th = curl * .6, pole = [.7, -.7, -.35]) { for (const s of side === 'B' ? ['R', 'L'] : [side]) P[s] = { sp, at, f, p, curl, idx, th, pole }; }
+const palms = (P, z = .3, x = .95) => h(P, 'B', 't', [x, .2, z], [-.3, 0, 1], [0, -1, 0], .12);
+const cross = P => { h(P, 'R', 'b', [-.42, 1.32, 1.12], [-1, .12, -.12], [0, 0, -1], .3, .3, .2, [.8, -.6, .1]); h(P, 'L', 'b', [-.38, 1.12, .98], [-1, .1, -.15], [0, 0, -1], .4, .4, .2, [.8, -.6, .1]); };
+const fold = P => { h(P, 'R', 't', [.3, .24, .55], [-.8, 0, .6], [-.4, -.5, -.6], .55); h(P, 'L', 't', [.34, .24, .5], [-.8, 0, .6], [-.4, -.5, -.6], .45); };
+const fists = (P, y = 0) => h(P, 'B', 'b', [1.15, 2.75 + y, .75], [0, 1, .15], [-1, 0, .1], 1);
+const aim = (P, a, to, curl = 1) => { // ausgestreckter Arm auf einen Punkt im Raum
+  if (!to) return; const q = a.g.worldToLocal(to.clone()).sub(a.R.b.hips.position), s = q.x > 0 ? 'L' : 'R', m = s === 'L' ? 1 : -1; q.x -= m * 1.05; q.y -= 2.1; q.normalize(); q.y = clamp(q.y, -.35, .4); if (q.z < .25) q.z = .25; q.normalize();
+  h(P, s, 'b', [1.05 + q.x * m * 1.95, 2.05 + q.y * 1.95, q.z * 1.95], [q.x * m, q.y, q.z], [0, -1, 0], curl, 0, .5);
+};
+const count = c => c.shades || c.specs ? 'specs' : c.hat || c.cap || c.scarf ? 'hat' : 'tie';
+const tidy = (P, a, t) => { // Brille, Hut oder Krawatte zurechtrücken
+  const w = a.R.c.hat || a.R.c.cap || a.R.c.scarf ? pick2(a, ['hat', count(a.R.c)]) : pick2(a, [count(a.R.c), a.R.c.tie ? 'tie' : count(a.R.c)]), j = sin(t * 9) * .04;
+  if (w === 'specs') h(P, 'R', 'k', [1.12, -.1 + j, .5], [-.3, .9, .4], [-1, 0, 0], .5, .05, .2, [.9, -.5, .1]);
+  else if (w === 'hat') h(P, 'R', 'k', [1.25, .25 + j, .35], [-.4, .9, .1], [-1, 0, 0], .5, .3, .2, [.9, -.4, .1]);
+  else { h(P, 'R', 'b', [.12, 1.72 + j, 1.12], [-.35, .9, -.1], [0, 0, -1], .75, .55, .4, [.9, -.5, .1]); h(P, 'L', 'b', [.22, 1.3 - j, 1.16], [-.5, .85, 0], [0, 0, -1], .8, .6, .4, [.9, -.5, .1]); P.hy += .1; P.hx -= .12; }
+};
+const pick2 = (a, l) => l[a.salt % l.length];
+
+// ---------- Ruhehaltungen im Wechsel ----------
+const IDLE = {
+  rest: (P, t) => { palms(P, .32); P.side = sin(t * .5) * .05; },
+  fold: P => { fold(P); P.lean = .16; },
+  back: P => { cross(P); P.lean = -.2; P.hx += .1; },
+  tap: (P, t) => { palms(P, .34); P.R.curl = .22; const k = floor(t * 2.2) % 3; P.R.idx = k < 2 ? .1 + .34 * abs(sin(t * 14)) : .1; P.lean = .1; },
+  chin: P => { h(P, 'R', 'b', [.32, 2.02, 1.3], [-.25, .95, -.1], [0, 0, -1], .75, .3, .2, [.8, -.6, .3]); h(P, 'L', 't', [.45, .2, .3], [-1, 0, .3], [0, -1, 0], .2); P.lean = .2; P.hz = .07; P.hx += .06; },
+  peek: (P, t, k, a) => { h(P, 'L', 't', [.5, .55, .75], [-.3, .55, .8], [-.2, -.3, -1], .4); h(P, 'R', 't', [.35, .3 + .12 * max(0, sin(t * 5)), .8], [-.4, 0, .9], [-.3, -1, 0], .55, .3); P.lean = .22; P.see = a.desk; },
+  tidy: (P, t, k, a) => { palms(P, .3); tidy(P, a, t); },
+  shift: (P, t) => { palms(P, .25, 1.05); P.side = sin(t * 1.6) * .16; P.roll = sin(t * 1.6) * .05; P.lean = .02; },
+};
+// Im Stehen: Hände auf der Platte, in den Hüften oder verschränkt
+const STAND = {
+  lean: P => { h(P, 'B', 't', [1.1, .22, .28], [-.2, 0, 1], [0, -1, 0], .1); P.lean = .3; P.hx -= .12; },
+  hips: P => h(P, 'B', 'b', [1.22, .55, .1], [-.75, -.4, .5], [-1, 0, 0], .4, .4, .2, [1, 0, -.3]),
+  cross: P => { cross(P); P.lean = -.05; },
+};
+
+// ---------- Gesten: (Pose, Sekunden, Fortschritt 0–1, Figur, Angaben) ----------
+const G = {
+  // Würfeln
+  rub: (P, t) => { const s = sin(t * 17) * .16; h(P, 'R', 'b', [.13, 1.5, 1.32 + s], [-.05, .25, 1], [-1, 0, 0], .05); h(P, 'L', 'b', [.13, 1.5, 1.32 - s], [-.05, .25, 1], [-1, 0, 0], .05); P.lean = .28; P.smile = .7; P.brow = .06; P.fast = 26; },
+  shake: (P, t) => { const y = sin(t * 27) * .17, x = sin(t * 13.5) * .1; h(P, 'R', 'b', [.16 - x, 1.55 + y, 1.4], [-.35, .1, 1], [-.75, .65, 0], .55, .55, .35); h(P, 'L', 'b', [.16 + x, 1.75 + y, 1.4], [-.35, -.1, 1], [-.75, -.65, 0], .55, .55, .35); P.lean = .2; P.hop = .03 * abs(sin(t * 13)); P.open = .15; P.smile = .6; P.fast = 38; },
+  toss: (P, t) => { if (t < .16) { h(P, 'B', 'b', [.2, 1.3, .95], [-.2, .3, 1], [-.5, .8, 0], .5); P.lean = .05; } else { h(P, 'B', 'b', [.42, 2.3, 2.02], [0, .3, 1], [0, 1, .3], .02); P.lean = .42; } P.open = .5; P.smile = .7; P.fast = 24; },
+  tidyUp: (P, t, k, a) => tidy(P, a, t),
+  nod: (P, t) => { P.hx += .16 * sin(t * 9) * exp(-t * .7); P.smile = .6; },
+  // Geld und Besitz
+  slide: (P, t, k) => { h(P, 'R', 't', [.3, .19, .35 + 1.15 * clamp((t - .3) / .5)], [-.1, 0, 1], [0, -1, 0], .06); P.lean = .22 + .34 * clamp((t - .25) / .5); P.see = null; P.gaze = .5; P.hx += .2; },
+  shove: (P, t) => { h(P, 'R', 't', [.3, .19, .3 + .95 * clamp((t - .7) / 1.1)], [-.1, 0, 1], [0, -1, 0], .1); h(P, 'L', 'k', [.42, .1, 1.45], [-.55, .8, -.1], [0, 0, -1], .1, .1, .2, [.9, -.5, .3]); P.lean = .1 + .22 * clamp((t - .6) / 1); P.gaze = .2; P.hx += .42; P.smile = -.8; P.frown = .6; P.lid = .5; },
+  rake: (P, t) => { const k = clamp(t / .7); h(P, 'B', 't', [.75 - .35 * k, .2, 1.05 - .75 * k], [-.6, 0, .9], [-.5, -.7, -.5], .3); P.lean = .4 - .3 * k; P.gaze = .4; P.hx += .2; P.smile = .9; P.open = .15; },
+  claim: (P, t) => { // Schnipsen, dann zweimal auf den Tisch tippen
+    if (t < .5) { h(P, 'R', 'b', [.95, 2.35, 1.2], [-.2, .95, .2], [-1, 0, .1], t > .28 ? .95 : .55, t > .28 ? .4 : .5, t > .28 ? .1 : .7); P.fast = 20; } else { const d = abs(sin((t - .5) * 9)); h(P, 'R', 't', [.35, .2 + d * .38, .95], [-.1, -.45, 1], [0, -1, .2], .85, 0, .4); P.lean = .3; P.fast = 24; } P.smile = .8; P.brow = .06; },
+  place: (P, t) => { if (t < .55) { h(P, 'R', 'b', [.45, 2.35, 1.5], [-.1, -.3, 1], [0, -1, 0], .6, .45, .5); P.lean = .12; } else { h(P, 'R', 'b', [.35, 1.95, 1.95], [-.1, -.5, .9], [0, -1, 0], t > .9 ? .05 : .55, t > .9 ? .05 : .45, .3); P.lean = .5; } P.gaze = .8; P.smile = .5; P.fast = 14; },
+  read: (P, t) => { h(P, 'R', 'b', [.22, 2.02, 1.5], [-.15, .95, .35], [-.1, .25, -1], .55, .35, .3, [.8, -.7, .2]); h(P, 'L', t > .7 && t < 1.4 ? 'k' : 't', t > .7 && t < 1.4 ? [.55, -.6, 1.05] : [.8, .2, .3], t > .7 && t < 1.4 ? [-.4, .9, 0] : [-.3, 0, 1], t > .7 && t < 1.4 ? [0, 0, -1] : [0, -1, 0], .5, .2); P.see = null; P.gaze = .1; P.hx += .16 + .03 * sin(t * 3); P.hy += .14 + .07 * sin(t * 5); P.brow = .07; },
+  // Freude
+  cheer: (P, t, k, a) => { const y = sin(t * 15) * .32; P.sit = 0; P.hop = max(0, sin(t * 7.5)) * .42 * a.lively; fists(P, y); P.R.at = [1.15, 2.75 - y, .75]; P.open = .85; P.smile = 1; P.brow = .1; P.fast = 20; P.gaze = .4; P.hx -= .16; },
+  pump: (P, t) => { h(P, 'R', 'b', [.95, 1.9 + .75 * abs(sin(t * 8)), .95], [-.1, 1, .1], [-1, 0, 0], 1); h(P, 'L', 't', [.95, .2, .3], [-.3, 0, 1], [0, -1, 0], .15); P.smile = 1; P.open = .5; P.brow = .06; P.fast = 20; P.hx -= .08; },
+  clap: (P, t, k, a) => { const d = .06 + .34 * abs(sin(t * 11 + a.i)); h(P, 'B', 'b', [d, 1.85, 1.35], [-.05, .7, .7], [-1, 0, 0], .05); P.smile = .95; P.open = .3; P.fast = 26; P.hx += .05 * sin(t * 5); },
+  laugh: (P, t) => { palms(P, .3); h(P, 'R', 'b', [.2, .95, 1.25], [-.9, 0, .1], [0, 0, -1], .15); P.lean = -.12 + .07 * sin(t * 15); P.hx -= .22 - .06 * sin(t * 15); P.open = .8; P.smile = 1; P.lid = .75; P.gaze = .5; P.fast = 16; },
+  spin: (P, t, k, a) => { P.back = -1.35; P.spin = a.lively ? PI * 2 * (k * k * (3 - 2 * k)) : 0; h(P, 'B', 'b', [1.5, 2.3, .4], [.6, .7, .2], [0, .3, 1], .05); P.lean = -.18; P.smile = 1; P.open = .7; P.gaze = 0; P.fast = 12; },
+  thumb: (P, t) => { h(P, 'R', 'b', [.85, 1.9, 1.5], [-.35, .1, 1], [-1, 0, -.3], 1, 1, -.5); P.smile = .85; P.hx += .1 * sin(t * 7) * exp(-t); },
+  raise: (P, t, k, a) => { const w = sin(t * 7 + a.i) * .18; h(P, 'B', 'b', [1.3 + w, 3.35, .5], [.15 + w, 1, 0], [0, 0, 1], .04); P.L.at = [1.3 - w, 3.35, .5]; P.open = .6; P.smile = 1; P.gaze = .4; P.hx -= .2; P.fast = 16; },
+  // Ärger
+  wince: P => { h(P, 'R', 'k', [.75, -.2, 1.15], [-.6, .75, 0], [0, 0, -1], .4, .3); P.lean = -.12; P.hz = .16; P.hx += .1; P.lid = .9; P.frown = .9; P.smile = -1; P.open = .25; P.fast = 14; },
+  slam: (P, t) => { const up = t < .28 || t > .62 && t < .9; h(P, 'B', 't', [.85, up ? 1.05 : .18, .55], [-.15, up ? .4 : 0, 1], [0, -1, .1], .06); P.lean = up ? .08 : .34; P.frown = 1; P.smile = -1; P.open = .5; P.hx += up ? -.1 : .2; P.fast = 24; },
+  facepalm: (P, t) => { h(P, 'R', 'k', [.2, -.55, 1.55], [-.12, 1, -.12], [0, 0, -1], .06, .06, .1, [.8, -.6, .4]); h(P, 'L', 't', [.6, .2, .4], [-.7, 0, .6], [0, -1, 0], .15); P.lean = .22; P.gaze = 0; P.hx += .5; P.hy = sin(t * 4.5) * .12; P.lid = 1; P.smile = -.8; P.frown = .7; },
+  rubhead: (P, t) => { const s = sin(t * 7) * .12; h(P, 'R', 'k', [.42 + s, .12, 1.38], [-.8, .55, -.1], [0, 0, -1], .15); P.lean = .16; P.gaze = 0; P.hx += .4; P.smile = -.7; P.frown = .7; P.lid = .6; h(P, 'L', 't', [.8, .2, .35], [-.4, 0, 1], [0, -1, 0], .2); },
+  slump: P => { h(P, 'B', 'b', [1.12, .15, .45], [-.1, -.9, .4], [-1, 0, 0], .25); P.lean = -.3; P.gaze = .15; P.hx += .45; P.hz = .12; P.smile = -.9; P.frown = .5; P.lid = .55; P.back = -.25; P.fast = 5; },
+  shrug: (P, t) => { h(P, 'B', 'b', [1.4, 1.35 + .1 * sin(t * 5), 1], [.6, .15, .8], [-.1, 1, .1], .1); P.hz = .15; P.smile = -.35; P.brow = .1; P.fast = 13; },
+  // Miteinander
+  guard: P => { h(P, 'B', 'b', [.75, 2.15, 1.5], [0, .95, .2], [0, .1, 1], .04); P.lean = -.2; P.brow = .1; P.smile = -.5; P.open = .3; P.fast = 15; },
+  point: (P, t, k, a, o) => { palms(P, .3); aim(P, a, o.to?.()); P.see = o.to?.(); P.lean = .14; P.smile = .5; P.fast = 13; P.hx += .08 * sin(t * 6); },
+  bid: (P, t, k, a, o) => { palms(P, .35); h(P, 'R', 'b', [1.05, 3.05, .7], [0, 1, .1], [0, 0, 1], .9, 0, .5); P.lean = .12; P.open = t < .5 ? .4 : 0; P.brow = .08; P.see = o.to?.(); P.fast = 15; },
+  wave: (P, t) => { palms(P, .25); const w = sin(t * 11); h(P, 'R', 'b', [1.2 + .28 * w, 2.05, 1.15], [.35 * w + .1, .35, 1], [.1, -.95, .3], .1); P.hy += .16 * sin(t * 8); P.smile = -.5; P.frown = .3; P.lean = -.08; P.fast = 18; },
+  bless: (P, t) => { h(P, 'R', 'b', [.7, 2.2, 1.35], [-.1, .95, .25], [0, 0, 1], .05); h(P, 'L', 'b', [.1, 1.75, .98], [-.8, .5, 0], [0, 0, -1], .1); P.hx += .18 + .14 * sin(t * 2.6); P.smile = .85; P.lid = .35; P.gaze = .7; },
+  peace: (P, t, k, a) => { h(P, 'B', 't', [.2, .3, .45], [-.35, .5, .8], [-1, 0, 0], .1); P.hx += .16 + .13 * sin(t * 1.9 + a.i * .4); P.roll = sin(t * .95 + a.i) * .05; P.smile = .7; P.lid = .88; P.gaze = .3; },
+  awe: (P, t) => { h(P, 'B', 'b', [1.05, 2.25, 1.15], [.1, .95, .3], [-.3, 0, 1], .1); P.open = .55; P.brow = .16; P.smile = .1; P.lean = -.08; P.hx -= .1; },
+  cover: (P, t) => { h(P, 'B', 'b', [.16, .1, .92], [-.35, -.75, .3], [0, 0, -1], .15); P.sit = 0; P.back = -.35; P.lean = .16; P.open = .5; P.brow = .16; P.smile = -.6; P.hop = .05 * abs(sin(t * 11)); P.fast = 16; },
+  // Aus: nach vorn sacken, Hände hoch, zurücktreten
+  ruin: (P, t) => {
+    if (t < 1.5) { h(P, 'B', 't', [.95, .2, .75], [-.5, 0, 1], [0, -1, 0], .2); P.lean = 1.0; P.gaze = 0; P.hx += .45; P.hy = .3; P.lid = 1; P.fast = 4; } else if (t < 2.7) { h(P, 'B', 'b', [1.35, 3.2, .5], [.25, 1, 0], [0, 0, 1], .05); P.lean = -.15; P.open = .4; P.hy = sin(t * 7) * .16; P.gaze = .2; } else { P.sit = 0; P.back = -min(3, (t - 2.7) * 2.2); h(P, 'B', 'b', [1.15, .1, .2], [0, -1, .1], [-1, 0, 0], .2); P.hx += .4; P.gaze = 0; }
+    P.smile = -1; P.frown = .7; },
+};
+
+const CROWN = (() => { let g; return () => g ??= (() => { const G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#f2bb3a', metalness: .55, roughness: .28, side: THREE.DoubleSide, emissive: '#8a5a00', emissiveIntensity: .55 }), n = 60, p = [], ix = [];
+  for (let i = 0; i <= n; i++) { const a = i / n * PI * 2, z = abs(((i / n * 6) % 1) - .5) * 2; for (const [y, r] of [[0, 1], [.5 + z * .75, 1.16]]) p.push(cos(a) * r, y, sin(a) * r); if (i < n) { const o = i * 2; ix.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setIndex(ix); geo.computeVertexNormals(); G.add(new THREE.Mesh(geo, m)); const rim = new THREE.Mesh(new THREE.TorusGeometry(1.02, .08, 8, 40).rotateX(PI / 2), m); rim.position.y = .05; G.add(rim);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2, s = new THREE.Mesh(new THREE.SphereGeometry(.11, 10, 8), m); s.position.set(cos(a) * 1.16, 1.3, sin(a) * 1.16); const j = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), new THREE.MeshStandardMaterial({ color: i % 2 ? '#c4202c' : '#2563c9', roughness: .15 })); j.position.set(cos(a + .52) * 1.03, .26, sin(a + .52) * 1.03); G.add(s, j); } return G; })(); })();
+
+export class Cast {
+  // seat(i) → { yaw, off } je Platz; info() → { active, focus } liefert, wer dran ist und wohin alle schauen
+  constructor(scene, { seat, info, still, tags }) { Object.assign(this, { scene, seat, info, still, box: tags, list: [], chairs: [], time: 0, lead: null, poor: null, sig: null }); this.crown = CROWN(); this.crown.visible = false; scene.add(this.crown); this.eye = V(); this.set([]); }
+  // Nur die gewählten Figuren sitzen am Tisch; an freien Seiten bleibt der Stuhl leer.
+  set(toks, enter = true) {
+    const sig = toks.join(); if (sig === this.sig) return; const old = this.list; this.sig = sig; this.lead = this.poor = null;
+    this.chairs.forEach(c => this.scene.remove(c)); const seats = toks.map((_, i) => this.seat(i)), free = [0, 1, 2, 3].map(k => [0, -PI / 2, PI, PI / 2][k]).filter(y => !seats.some(s => abs(s.yaw - y) < .01)).map(yaw => ({ yaw, off: 0 }));
+    this.chairs = [...seats, ...free].map(s => { const c = buildChair(), H = new THREE.Group(); H.add(c); H.userData.c = c; this.#seatAt(H, s); this.scene.add(H); return H; });
+    this.list = toks.map((tok, i) => {
+      const k = old.findIndex(a => a && a.tok === tok && a.i === i), s = seats[i]; let a = k >= 0 ? old[k] : null; if (a) old[k] = null;
+      else { const R = person(tok), g = R.root; g.scale.setScalar(K); for (const m of R.mats) { m.envMap = this.scene.environment; m.envMapIntensity = .85; } a = { tok, R, g, home: new THREE.Group(), H: { R: null, L: null }, P: null, late: i * .22, salt: tok * 7 + i, i, lively: this.still ? 0 : 1, idle: 'rest', idleT: 0, idleEnd: rnd(2, 5), look: V(0, 3, 0), glance: null, glanceEnd: 0, ly: 0, lp: 0, blink: rnd(1, 4), sac: [0, 0], fade: 1, held: false, up: false, gone: false, act: null, q: V(), top: V() }; a.home.add(g); this.scene.add(a.home); a.enter = enter; }
+      Object.assign(a, { i, seat: s, chair: this.chairs[i].userData.c, desk: V(s.off, TABLE_Y, 14).applyAxisAngle(V(0, 1, 0), s.yaw) }); this.#seatAt(a.home, s); return a;
+    });
+    for (const a of old) if (a) { this.scene.remove(a.home); a.R.dispose(); }
+    this.box.replaceChildren(...toks.map((_, i) => { const e = document.createElement('div'); e.className = 'tag'; e.hidden = true; e.innerHTML = '<b></b><span></span>'; this.list[i].tag = e; return e; })); this.look?.();
+  }
+  #seatAt(o, s) { o.rotation.y = s.yaw + PI; o.position.set(s.off, FLOOR, SEAT).applyAxisAngle(V(0, 1, 0), s.yaw); }
+  // Spielbeginn: alle stehen hinter ihrem Stuhl und setzen sich nacheinander
+  enter() { this.list.forEach((a, i) => { if (a.P) Object.assign(a.P, { sit: 0, back: -.9 }); a.hold = .7 + i * .28; }); }
+  label(i, name, cash, color, cur) { const e = this.list[i]?.tag; if (!e) return; e.style.setProperty('--c', color); e.classList.toggle('cur', cur); e.firstChild.textContent = name; e.lastChild.textContent = `${cash.toLocaleString('de-DE')}M`; }
+  state(i, o) { const a = this.list[i]; if (a) Object.assign(a, o); }
+  // Geste starten; endet von selbst nach dur Sekunden
+  do(i, name, dur = 1.6, o = {}) { const a = this.list[i]; if (a && !a.gone) a.act = { fn: G[name], name, t: -(o.late || 0), dur, o }; return a; }
+  all(name, dur, except = [], o = {}) { this.list.forEach((a, j) => { if (!a.gone && !except.includes(j)) this.do(j, Array.isArray(name) ? pick(name) : name, dur, { ...o, late: rnd(0, .3) + (o.late || 0) }); }); }
+  seq(i, steps) { const a = this.list[i]; if (!a || a.gone) return; const next = () => { const s = steps.shift(); if (!s) return; this.do(i, s[0], s[1], { ...s[2], then: next }); }; next(); }
+  stand(i, up = true) { this.list.forEach((a, j) => { a.up = up && j === i; }); }
+  head(i) { return this.list[i]?.top.clone().setY(this.list[i].top.y - 5); }
+  // Weltpunkt der Hand (oder zwischen beiden Händen)
+  grip(i, both) { const b = this.list[i].R.b, p = b.fingR.getWorldPosition(V()); return both ? p.lerp(b.fingL.getWorldPosition(V()), .5) : p; }
+  #target(a) { // Wohin schaut die Figur?
+    const { active, focus } = this.info(); if (a.P?.see) return a.P.see; if (focus && (this.time % 7 < 6 || a.i === active)) return focus;
+    if (this.time > a.glanceEnd) { a.glanceEnd = this.time + rnd(1.4, 4.5); const o = this.list.filter(x => x !== a && !x.gone).map(x => x.i), r = Math.random(); a.glance = r < .4 && active !== a.i ? active : r < .55 && this.lead !== null && this.lead !== a.i ? this.lead : r < .65 && this.poor !== null && this.poor !== a.i ? this.poor : r < .78 ? 'desk' : r < .9 ? 'board' : pick(o) ?? 'board'; }
+    return a.glance === 'desk' ? a.desk : a.glance === 'board' ? V(sin(a.salt) * 5, 0, cos(a.salt) * 5) : this.head(a.glance) ?? V();
+  }
+  tick(dt, cam, w, hgt, show) {
+    const roof = w < hgt ? 62 + Math.ceil(this.list.length / 2) * 52 : 58; // im Hochformat bleiben die Schilder unter den Spieleranzeigen
+    this.time += dt; const T = this.time; cam.getWorldPosition(this.eye);
+    for (const a of this.list) {
+      if (a.late > 0) { a.late -= dt; if (a.P) a.late = 0; }
+      this.#pose(a, dt, T);
+      // Wer direkt vor der Kamera sitzt, würde das Brett verdecken und bleibt unsichtbar
+      const e = a.q.copy(this.eye).sub(a.home.position).applyAxisAngle(V(0, 1, 0), -a.home.rotation.y), hide = (e.z < 2.5 && abs(e.x) < 13 && e.z > -40) || Math.hypot(e.x, e.z) < 20.5; a.home.visible = !hide && a.fade > .01; this.chairs[a.i].visible = !hide;
+      a.g.updateMatrixWorld(true); a.R.b.head.getWorldPosition(a.top); a.top.y += (1.15 + 1.35 + (a.R.c.hat || a.R.c.cap ? .45 : .15)) * K;
+    }
+    for (const c of this.chairs.slice(this.list.length)) { const e = this.eye.clone().sub(c.position).applyAxisAngle(V(0, 1, 0), -c.rotation.y); c.visible = !(e.z < 2.5 && abs(e.x) < 13); }
+    const L = this.list[this.lead], C = this.crown; C.visible = !!L && show && L.home.visible; if (C.visible) { const p = L.top.clone(); p.y += .9 + sin(T * 2) * .25; if (this.crownOf !== L) { C.position.copy(p).setY(p.y + 6); this.crownOf = L; } C.position.lerp(p, 1 - exp(-dt * 7)); C.rotation.y += dt * .8; C.scale.setScalar(1.75); }
+    for (const a of this.list) { const s = a.tag.style, p = a.q.copy(a.top); p.y += a === L ? 4.2 : .8; p.project(cam); const on = show && a.home.visible && !a.gone && p.z < 1 && abs(p.x) < 1.02 && p.y > -.9 && p.y < 1.25; a.tag.hidden = !on; if (on) s.transform = `translate(-50%, -100%) translate(${Math.min(w - 44, max(44, (p.x + 1) / 2 * w)).toFixed(1)}px, ${max(roof, (1 - p.y) / 2 * hgt).toFixed(1)}px)`; }
+  }
+  #pose(a, dt, T) {
+    const R = a.R, b = R.b, c = R.c, { active } = this.info(), first = !a.P, mine = a.i === active;
+    const N = { sit: a.up ? 0 : 1, hop: 0, back: 0, lean: .08, side: 0, twist: 0, roll: 0, hx: 0, hy: 0, hz: 0, gaze: 1, spin: 0, brow: 0, frown: 0, lid: 0, smile: (c.smile || 0) * .5, open: 0, fast: 9, see: null }; a.idleT += dt;
+    // Grundhaltung: stehend, in Haft oder eine wechselnde Ruhehaltung
+    if (a.up) STAND[a.stance ?? 'lean'](N, T); else if (a.held) { const k = (T + a.salt) % 9; if (k < 6) { cross(N); N.lean = -.12; } else IDLE.tap(N, T, 0, a); N.frown = .9; N.smile = -.8; N.lid = .3; }
+    else { if (a.idleT > a.idleEnd) { a.idleT = 0; a.idleEnd = rnd(3.5, 8); a.salt++; a.idle = pick(mine ? ['rest', 'fold', 'tap', 'chin', 'peek'] : Object.keys(IDLE).filter(k => k !== a.idle)); if (['tidy', 'peek'].includes(a.idle)) a.idleEnd = 2.4; } IDLE[a.idle](N, a.idleT, 0, a); }
+    const A = a.act; if (A) { A.t += dt; if (A.t >= A.dur) { a.act = null; A.o.then?.(); } else if (A.t >= 0) A.fn(N, A.t, A.t / A.dur, a, A.o); }
+    if (first) { a.P = { ...N, sit: a.enter ? 0 : 1, back: a.enter ? -.9 : 0 }; a.hold ||= a.enter ? .35 + a.late : 0; } if (a.hold > 0) { a.hold -= dt; N.sit = 0; N.back = -.9; }
+    const P = a.P, k = r => 1 - exp(-dt * r); a.spun = N.spin;
+    for (const n of ['lean', 'side', 'twist', 'roll', 'hx', 'hy', 'hz', 'gaze', 'brow', 'frown', 'lid', 'smile', 'open']) P[n] += (N[n] - P[n]) * k(max(6, N.fast * .7)); P.sit += (N.sit - P.sit) * k(a.act?.name === 'cheer' ? 9 : 4.2); P.back += (N.back - P.back) * k(5); P.hop += (N.hop - P.hop) * k(30); P.see = N.see;
+    // Körper: Hüfte senkt sich, die Füße bleiben am Boden
+    const breath = sin(T * 1.7 + a.i * 1.3), hip = LEG - SINK * P.sit, fz = 1.74 * P.sit, len = min(3.995, hypot(hip, fz)), base = atan2(fz, hip), bend = acos(len / 4);
+    a.g.position.set(0, P.hop * K, P.back * K); a.g.rotation.y = a.spun; b.hips.position.set(P.side, hip, 0); for (const s of ['L', 'R']) { b['leg' + s].rotation.x = -(base + bend); b['shin' + s].rotation.x = 2 * bend; }
+    b.spine.rotation.set(P.lean * .55, P.twist * .5, P.roll); b.chest.rotation.set(P.lean * .45 + breath * .012, P.twist * .5, -P.roll * .4); b.chest.position.y = .95 + breath * .008;
+    { const C = a.chair, away = clamp(1 - P.sit) * 1.05; C.position.z += ((P.back * .9 - away) * K - C.position.z) * k(8); C.rotation.y = a.spun; }
+    // Blick: Kopf folgt weich, die Augen eilen voraus
+    const qc = Q[0].copy(b.spine.quaternion).multiply(b.chest.quaternion), eye = X[0].copy(b.head.position).applyQuaternion(b.chest.quaternion).add(b.chest.position).applyQuaternion(b.spine.quaternion).add(b.spine.position).add(b.hips.position); eye.y += 1.1;
+    const d = a.g.worldToLocal(X[1].copy(this.#target(a))).sub(eye).applyQuaternion(Q[1].copy(qc).invert()), yaw = clamp(atan2(d.x, max(.05, d.z)), -1.25, 1.25), pit = clamp(atan2(-d.y, hypot(d.x, d.z)), -.6, .8);
+    a.ly += (yaw - a.ly) * k(5.5); a.lp += (pit - a.lp) * k(5.5); b.head.rotation.set(a.lp * .8 * P.gaze + P.hx + breath * .01, a.ly * .85 * P.gaze + P.hy, P.hz + a.ly * .05, 'YXZ');
+    if (Math.random() < dt * .8) a.sac = [rnd(-.09, .09), rnd(-.05, .05)]; const ey = clamp((yaw - a.ly * .85) * P.gaze, -.45, .45) + a.sac[0], ep = clamp((pit - a.lp * .8) * P.gaze, -.3, .3) + a.sac[1];
+    a.blink -= dt; if (a.blink < -.16) a.blink = rnd(1.6, 5); const shut = max(P.lid, a.blink < 0 ? sin(-a.blink / .16 * PI) : 0);
+    for (const s of ['L', 'R']) { const m = s === 'L' ? 1 : -1; b['eye' + s].rotation.set(ep, ey, 0); b['lid' + s].rotation.x = -.95 + (c.lid || 0) + ep * .6 + shut * (1.35 - (c.lid || 0)); const B = b['brow' + s]; B.position.y = B.userData.home.y + P.brow - P.frown * .06; B.rotation.z = m * (P.frown * .32 - P.brow * .8); }
+    R.mouth.set(clamp(P.smile, -1, 1), clamp(P.open));
+    // Hände in den Raum der Figur umrechnen, weich hinführen, Arme per IK
+    const qh = Q[2].copy(qc).multiply(b.head.quaternion);
+    for (const s of ['R', 'L']) {
+      const n = N[s], m = s === 'L' ? 1 : -1, at = X[2].set(n.at[0] * m, n.at[1], n.at[2]), f = X[3].set(n.f[0] * m, n.f[1], n.f[2]).normalize(), p = X[4].set(n.p[0] * m, n.p[1], n.p[2]).normalize();
+      if (n.sp === 't') { at.y += TY - P.hop; at.z += EZ - P.back; } else { if (n.sp === 'k') { at.y += 1.15; at.z += .05; at.applyQuaternion(b.head.quaternion).add(b.head.position); f.applyQuaternion(qh); p.applyQuaternion(qh); } else { at.y -= 1.25; f.applyQuaternion(qc); p.applyQuaternion(qc); } at.applyQuaternion(b.chest.quaternion).add(b.chest.position).applyQuaternion(b.spine.quaternion).add(b.spine.position).add(b.hips.position); }
+      const W = a.H[s] ??= { at: at.clone(), f: f.clone(), p: p.clone(), o: V(...n.pole), c: [n.curl, n.idx, n.th] }, r = k(N.fast); W.at.lerp(at, r); W.f.lerp(f, r); W.p.lerp(p, r); W.o.lerp(X[5].set(...n.pole), r); [n.curl, n.idx, n.th].forEach((v, j) => { W.c[j] += (v - W.c[j]) * r; });
+      if (W.at.y < TY + .17 && W.at.z > EZ - .1 - P.back && W.at.z < EZ + 5) W.at.y = TY + .17; // Hände gleiten nicht durch die Platte
+      reach(R, m, [W.at.x * m, W.at.y - hip, W.at.z], [W.f.x * m, W.f.y, W.f.z], [W.p.x * m, W.p.y, W.p.z], W.o.toArray()); b['arm' + s].position.x = m * 1.05; fingers(R, m, ...W.c);
+    }
+    if (a.gone && a.fade > 0) { a.fade = max(0, a.fade - dt * 1.1); for (const M of R.mats) { M.transparent = true; M.opacity = a.fade; } }
+  }
+}
+const Q = Array.from({ length: 4 }, () => new THREE.Quaternion()), X = Array.from({ length: 6 }, () => V());
