@@ -1,4 +1,4 @@
-import { TILES, COLORS, PLAYER_COLORS, TOKENS, tileInfo } from './data.js';
+import { TILES, COLORS, PLAYER_COLORS, TOKENS, GLOBAL, tileInfo } from './data.js';
 import * as R from './rules.js';
 import * as net from './net.js';
 import * as sfx from './audio.js';
@@ -14,7 +14,7 @@ let queue = [], busy = false, waiting = false, roomCode = '', card = null, asked
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* privater Modus */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* s. o. */ } } };
 const mine = i => mode === 'local' || i === me;
 const swatch = id => `<i class="sw" style="background:${TILES[id].color ? COLORS[TILES[id].color] : '#eceaf3'}"></i>`;
-let toastT; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 2600); }
+let toastT; function toast(m, bad) { sfx.play(bad ? 'error' : 'toast'); $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 2600); }
 const SVG = {
   dice: '<path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z M3.5 7 12 11.5 20.5 7 M12 11.5v10"/><path stroke-width="2.6" d="M12 7h.01M7.7 14h.01M16.3 12.6h.01M16.3 16.4h.01"/>',
   hand: '<path d="M7 12V6.2a1.4 1.4 0 0 1 2.8 0V11 M9.8 10.5V4.4a1.4 1.4 0 0 1 2.8 0v6 M12.6 10.5V5.2a1.4 1.4 0 0 1 2.8 0V11.5 M15.4 11.5V7.6a1.4 1.4 0 0 1 2.8 0V15c0 4-2.4 6.5-6 6.5-3 0-4.4-1.4-5.8-3.8L3.9 13.6c-.8-1.6 1.2-2.6 2.2-1.3L7 13.6"/>',
@@ -51,38 +51,62 @@ async function drain() {
     if (show) { render(); for (const e of ev) await animate(e, state); }
     const first = !view; view = state; world.sync(view);
     if (first) { world.look('home', 1.6); if (view.phase !== 'over') await notice(turnText(view.cur), view.cur); }
-    else if (show && ev.some(e => ['move', 'jail', 'roll'].includes(e.t)) && !queue.length) { world.look('home', 3); render(); await sleep(650); }
+    else if (show && ev.some(e => !['cash', 'note', 'turn', 'cancel', 'reject', 'pot'].includes(e.t)) && !queue.length) { world.look('home', 3); render(); await sleep(650); }
   }
   topView = false; busy = false; render();
 }
 const turnText = i => (mode !== 'local' && i === me ? 'Du bist am Zug.' : `${view.players[i].name} ist am Zug.`);
 // Kurzes Hinweisfenster in der Farbe des Spielers, dahinter wird das Bild unscharf
-async function notice(text, p, ms = 1250) { const A = $('alert'); A.style.setProperty('--pc', PLAYER_COLORS[p]); A.querySelector('p').textContent = text; A.hidden = false; document.body.classList.add('blur'); await sleep(ms); A.hidden = true; document.body.classList.remove('blur'); await sleep(180); }
+async function notice(text, p, ms = 1250, sound = 'note') { if (sound) sfx.play(sound); const A = $('alert'); A.style.setProperty('--pc', PLAYER_COLORS[p]); A.querySelector('p').textContent = text; A.hidden = false; document.body.classList.add('blur'); await sleep(ms); A.hidden = true; document.body.classList.remove('blur'); await sleep(180); }
+// Erklärung am unteren Rand, während im Bild die große Animation läuft
+async function caption(k, run) { const g = GLOBAL[k], C = $('caption'); C.innerHTML = `<h2>${g.icon} ${g.title}</h2><p>${g.text}</p>`; C.hidden = false; try { await run; } finally { C.hidden = true; } }
+// Betrag schwebt neben der Spieleranzeige hoch
+function float(i, n) { const el = document.querySelector(`[data-player="${i}"]`); if (!el || !n) return; const b = el.getBoundingClientRect(), f = document.createElement('b'); f.className = `float ${n > 0 ? 'plus' : 'minus'}`; f.textContent = `${n > 0 ? '+' : '−'}${Math.abs(n)}M`; f.style.left = `${b.left + b.width / 2}px`; f.style.top = `${b.bottom}px`; document.body.append(f); setTimeout(() => f.remove(), 1500); }
+const peek = async run => { document.body.classList.add('peek'); try { await run; } finally { document.body.classList.remove('peek'); } }; // Fenster tritt zurück, damit man das Brett sieht
+const ARRIVE = { station: 'station', tax: 'tax', slot: 'tax', chest: 'mystery', chance: 'mystery', parking: 'parking', jail: 'visit', gotojail: 'gotojail' };
+const arrival = e => ARRIVE[e.kind] || (e.kind === 'utility' ? (TILES[e.id].icon === 'water' ? 'water' : 'power') : e.kind === 'street' ? (view.own[e.id] && view.own[e.id].o !== e.p ? 'owned' : 'street') : '');
 async function animate(e) {
   if (e.t === 'roll') { world.active = e.p; await world.rollDice(e.d, e.seed); view.dice = e.d; }
   else if (e.t === 'move') { view.players[e.p].pos = e.to; await world.moveToken(e.p, e.from, e.to, e.back); }
-  else if (e.t === 'jail') await world.jail(e.p);
+  else if (e.t === 'jail') { await world.jail(e.p); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
   else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000); await p; card = null; render(); }
   else if (e.t === 'note') await notice(e.m, e.p, 1500);
   else if (e.t === 'pay') await world.pay(e.from, e.to, e.n);
-  else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); }
-  else if (e.t === 'buy') await world.buy(e.p, e.id, view);
-  else if (e.t === 'deal') sfx.play('cash');
-  else if (e.t === 'build') sfx.play('build');
+  else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); float(e.p, e.n); }
+  else if (e.t === 'land') await world.land(e.id, arrival(e), PLAYER_COLORS[e.p]);
+  else if (e.t === 'go') await world.go();
+  else if (e.t === 'free') { await world.free(e.p); view.players[e.p].held = false; }
+  else if (e.t === 'gather') await world.gather(e.from, e.to);
+  else if (e.t === 'pot') { view.jackpot = e.n; world.pot(e.n); }
+  else if (e.t === 'jackpot') { view.jackpot = 0; await world.jackpot(e.p, e.n); }
+  else if (e.t === 'buy') { await world.buy(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; }
+  else if (e.t === 'offer') await world.offer(e.ids);
+  else if (e.t === 'deal') await world.deal(e.from, e.to, e.ids, view);
+  else if (e.t === 'reject') { sfx.play('reject'); await notice(`${view.players[e.p].name} lehnt ab.`, e.p, 1100, ''); }
+  else if (e.t === 'cancel') sfx.play('cancel');
+  else if (e.t === 'build') await peek(world.build(e.id, e.h, view));
+  else if (e.t === 'sell') await peek(world.sell(e.id, e.h, view));
+  else if (e.t === 'mortgage') await peek(world.mortgage(e.id, e.m, view));
+  else if (e.t === 'shabbat') { view.shabbat = true; await caption('shabbat', world.shabbat()); }
+  else if (e.t === 'shabbatEnd') { view.shabbat = false; await world.shabbatEnd(); }
+  else if (e.t === 'shalom') { await world.shalom(e.p, e.to, e.id); await notice(`${view.players[e.p].name} wünscht ${view.players[e.to].name}: „Shabbat Shalom!“ Keine Miete.`, e.p, 1700, ''); }
+  else if (e.t === 'mitzvah') await caption('mitzvah', world.mitzvah());
+  else if (e.t === 'luck') { e.who.forEach(i => { view.players[i].luck = true; }); render(); await world.luck(e.who); }
+  else if (e.t === 'brit') await caption('brit', world.brit(e.p));
   else if (e.t === 'flip') await world.flip(e.slot);
-  else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.look('home', 2.4); render(); await notice(turnText(e.p), e.p); }
-  else if (e.t === 'bankrupt') { sfx.play('jail'); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800); }
-  else if (e.t === 'win') { sfx.play('win'); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500); }
+  else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.look('home', 2.4); world.turn(e.p); render(); await notice(turnText(e.p), e.p, 1250, ''); }
+  else if (e.t === 'bankrupt') { await world.bankrupt(e.p, view); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
+  else if (e.t === 'win') { await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
 }
-function enterGame() { document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; world.home = mode === 'local' ? null : me; }
-function startLocal(state) { mode = 'local'; S = state; view = null; enterGame(); receive(structuredClone(S), []); store.set(SAVE, JSON.stringify(S)); }
+function enterGame() { sfx.play('start'); document.body.classList.remove('in-lobby'); $('lobby-err').hidden = true; if (dlg.open) dlg.close(); asked = ''; world.home = mode === 'local' ? null : me; }
+function startLocal(state) { mode = 'local'; S = R.upgrade(state); view = null; enterGame(); receive(structuredClone(S), []); store.set(SAVE, JSON.stringify(S)); }
 
 // ---------- Anzeige ----------
 function render() {
   if (!view) return;
   const v = view, p = v.players[v.cur], my = mine(v.cur), lock = busy || waiting || !!v.trade, over = v.phase === 'over';
   document.body.style.setProperty('--pc', PLAYER_COLORS[mode === 'local' ? v.cur : me]);
-  $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}M, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}M</span></span></button>`).join('');
+  $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}M${q.luck ? ', ein Extrawurf' : ''}, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${q.luck ? ' · 🎲 +1' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}M</span></span></button>`).join('');
   let hint = ''; const B = [], btn = (a, ic, label, on = true, main) => B.push(`<button data-act="${a}" class="${main ? 'main' : ''}" aria-label="${label}" ${on ? '' : 'disabled'}>${svg(ic)}</button>`);
   if (card) { if (mine(card.p)) btn('card', 'check', 'Verstanden', true, true); }
   else if (over) { hint = `${v.players[v.winner].name} gewinnt das Spiel!`; btn('lobby', 'dice', 'Neues Spiel', true, true); btn('mylist', 'list', 'Besitz'); }
@@ -91,13 +115,14 @@ function render() {
       const who = v.cur;
       if (v.phase === 'debt') { hint = `Dir fehlen ${v.debts[0].n - p.cash}M. Verkaufe Bunker, verpfände Felder oder handle.`; btn('debt', 'flag', 'Schulden', !lock, true); }
       else if (v.phase === 'roll' && p.held) btn('jail', 'dice', 'Asset Holding', !lock, true);
-      else if (v.phase === 'roll' || v.again) { if (v.again) hint = 'Pasch! Du darfst noch einmal würfeln.'; btn('roll', 'dice', 'Würfeln', !lock, true); }
+      else if (v.phase === 'roll' || v.again) { if (v.again) hint = v.again === 'luck' ? 'Bar-Mitzvah-Glück! Du hast einen Extrawurf.' : 'Pasch! Du darfst noch einmal würfeln.'; btn('roll', 'dice', 'Würfeln', !lock, true); }
       else btn('end', 'hand', 'Zug beenden', !lock, true);
-      btn('mylist', 'list', 'Besitz'); btn('houses', 'house', 'Bauen', !lock && TILES.some(x => x.type === 'street' && v.own[x.id]?.o === who && (R.ownsGroup(v, who, x.id) || v.own[x.id].h)));
-      btn('trade', 'deal', 'Handeln', !lock && v.players.some(o => !o.out && R.owned(v, o.id).length));
+      btn('mylist', 'list', 'Besitz'); btn('houses', 'house', 'Bauen', !lock && (!v.shabbat || v.phase === 'debt') && TILES.some(x => x.type === 'street' && v.own[x.id]?.o === who && (R.ownsGroup(v, who, x.id) || v.own[x.id].h)));
+      btn('trade', 'deal', 'Handeln', !lock && R.canTrade(v) && v.players.some(o => !o.out && R.owned(v, o.id).length));
       if (v.trade) hint = `Das Angebot liegt bei ${v.players[v.trade.to].name}.`;
     } else { hint = p.on ? `${p.name} ist am Zug.` : `${p.name} ist offline. ${mode === 'host' ? 'Tippe oben auf den Namen, um den Platz zu räumen.' : 'Das Spiel wartet.'}`; if (me >= 0 && !v.players[me].out) btn('mylist', 'list', 'Besitz'); }
   }
+  $('mood').hidden = !v.shabbat && !v.jackpot; $('mood').textContent = [v.shabbat && '🕯️ Shabbat Rest: keine Miete, kein Kauf', v.jackpot && `Jackpot: ${v.jackpot}M`].filter(Boolean).join(' · ');
   $('hint').textContent = hint; const html = B.join(''), A = $('acts'); if (A.dataset.h !== html) { A.innerHTML = html; A.dataset.h = html; }
   if (dlg.open) { const k = dlg.dataset.k; if (k === 'tile') tileDialog(+dlg.dataset.id); else if (k === 'houses') houses(); else if (k === 'list') playerDialog(+dlg.dataset.id); else if (k === 'debt' && v.phase !== 'debt') dlg.close(); }
   tradeWatch(); if (!busy && my && !lock && !over && !dlg.open) ask();
@@ -107,18 +132,18 @@ function ask() {
   const v = view, p = v.players[v.cur], key = [v.round, v.cur, p.pos, v.phase, v.dice?.join(), p.tries, v.debts.length].join('|'); if (asked === key) return;
   if (v.phase === 'debt') { asked = key; debtDialog(); } else if (v.phase === 'roll' && p.held) { asked = key; jailDialog(); } else if (canOffer(p.pos)) { asked = key; tileDialog(p.pos); }
 }
-const canOffer = id => { const v = view, p = v.players[v.cur]; return v.phase === 'act' && p.pos === id && !p.held && TILES[id].price && !v.own[id]; };
+const canOffer = id => { const v = view, p = v.players[v.cur]; return v.phase === 'act' && !v.shabbat && p.pos === id && !p.held && TILES[id].price && !v.own[id]; };
 
 // ---------- Fenster ----------
-function show(kind, html, color = mode === 'local' ? view.cur : me, wide) { const old = dlg.querySelector('.list')?.scrollTop, same = dlg.dataset.k === kind; dlg.dataset.k = kind; dlg.style.setProperty('--pc', PLAYER_COLORS[color]); dlg.innerHTML = html.startsWith('<div class="pair') ? html : `<div class="panel solo ${wide ? 'big' : ''}">${html}</div>`; if (same && old) dlg.querySelector('.list').scrollTop = old; if (!dlg.open) dlg.showModal(); }
+function show(kind, html, color = mode === 'local' ? view.cur : me, wide) { const old = dlg.querySelector('.list')?.scrollTop, same = dlg.dataset.k === kind; dlg.dataset.k = kind; dlg.style.setProperty('--pc', PLAYER_COLORS[color]); dlg.innerHTML = html.startsWith('<div class="pair') ? html : `<div class="panel solo ${wide ? 'big' : ''}">${html}</div>`; if (same && old) dlg.querySelector('.list').scrollTop = old; if (!dlg.open) { sfx.play('open'); dlg.showModal(); } }
 const act = (a, l, on = true, id) => `<button class="btn" data-act="${a}" ${id === undefined ? '' : `data-id="${id}"`} ${on ? '' : 'disabled'}>${l}</button>`, close = act('close', 'Schließen');
 function tileDialog(id) {
   if (!view) return; const v = view, t = tileInfo(id, v.slot), o = v.own[id], who = v.cur, p = v.players[who], ok = mine(who) && !busy && !waiting && !v.trade && v.phase !== 'over', calm = v.phase !== 'debt'; dlg.dataset.id = id;
-  if (!t.price) return show('tile', `<h2>${t.name}</h2><div class="b">${t.sub ? `<p>${t.sub}</p>` : ''}${t.amount ? `<p>Zu zahlen: ${t.amount}M</p>` : ''}<p class="note">${t.note}</p><div class="acts">${close}</div></div>`);
+  if (!t.price) return show('tile', `<h2>${t.name}</h2><div class="b">${t.sub ? `<p>${t.sub}</p>` : ''}${t.amount ? `<p>Zu zahlen: ${t.amount}M</p>` : ''}${id === R.PARKING ? `<p>Im Jackpot: ${v.jackpot}M</p>` : ''}<p class="note">${t.note}</p><div class="acts">${close}</div></div>`);
   let text, B = ''; const offer = ok && canOffer(id);
   if (offer) { text = `Möchtest du ${t.name} für ${t.price}M kaufen?`; if (!R.canBuy(v)) text += ` Dir fehlen ${t.price - p.cash}M.`; B = act('buy', 'Kaufen', R.canBuy(v)) + act('close', 'Abbrechen'); }
   else {
-    text = o ? `Gehört ${v.players[o.o].name}.${o.m ? ' Verpfändet, keine Miete.' : o.h === 5 ? ' Mit Command HQ.' : o.h ? ` Mit ${o.h} Bunker${o.h > 1 ? 'n' : ''}.` : ''}` : `Noch frei. Kaufpreis ${t.price}M.`;
+    text = o ? `Gehört ${v.players[o.o].name}.${o.m ? ' Verpfändet, keine Miete.' : o.h === 5 ? ' Mit Command HQ.' : o.h ? ` Mit ${o.h} Bunker${o.h > 1 ? 'n' : ''}.` : ''}` : `Noch frei. Kaufpreis ${t.price}M.${v.shabbat ? ' Am Schabbat wird nicht gekauft.' : ''}`;
     if (ok && o?.o === who) { if (calm && R.canBuild(v, who, id)) B += act('build', `${o.h === 4 ? 'HQ' : 'Bunker'} bauen −${t.cost}M`, true, id); if (R.canSell(v, who, id)) B += act('sell', `Abreißen +${t.cost / 2}M`, true, id); if (R.canMortgage(v, who, id)) B += act('mortgage', `Verpfänden +${R.mortgageValue(id)}M`, true, id); if (calm && o.m) B += act('redeem', `Auslösen −${R.redeemCost(id)}M`, R.canRedeem(v, who, id), id); }
     B += close;
   }
@@ -149,7 +174,7 @@ function tradeDialog() {
 function sendOffer() {
   const ids = k => [...dlg.querySelectorAll(`[data-k=${k}]:checked`)].map(x => +x.value), num = k => Math.max(0, Math.floor(+dlg.querySelector(`[data-k=${k}]`).value || 0));
   const deal = { to: draft.to, give: ids('give'), get: ids('get'), pay: num('pay'), ask: num('ask') };
-  if (!R.tradeValid(view, view.cur, deal)) return toast(deal.give.length + deal.get.length ? 'So viel Geld ist nicht da.' : 'Wähle mindestens ein Feld aus.');
+  if (!R.tradeValid(view, view.cur, deal)) return toast(deal.give.length + deal.get.length ? 'So viel Geld ist nicht da.' : 'Wähle mindestens ein Feld aus.', true);
   dlg.close(); send({ t: 'trade', deal });
 }
 function tradeWatch() {
@@ -174,16 +199,25 @@ document.addEventListener('pointerdown', sfx.unlock); document.addEventListener(
 });
 document.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !dlg.open && view && !e.target.closest('button,input,select')) { e.preventDefault(); $('acts').querySelector('.main:not(:disabled)')?.click(); } });
 let pending = null; function confirmDlg(text, label, fn) { pending = fn; show('confirm', `<h2>Sicher?</h2><div class="b"><p>${esc(text)}</p><div class="acts">${act('confirm', label)}${act('close', 'Abbrechen')}</div></div>`); }
+// Jeder Knopf klingt; was schon einen eigenen Klang auslöst, bekommt keinen zweiten
+document.addEventListener('click', e => { const b = e.target.closest('button, summary'); if (b && !b.disabled && !b.dataset.fig && b.id !== 'b-top') sfx.play('click'); }, true);
+document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest('button:not(:disabled)'); if (b && !b.contains(e.relatedTarget)) sfx.play('hover'); });
+document.addEventListener('change', e => { if (e.target.matches('select, input[type=checkbox]')) sfx.play('select'); });
+dlg.addEventListener('close', () => sfx.play('close'));
 dlg.addEventListener('cancel', e => { if (dlg.dataset.k === 'offer') e.preventDefault(); });
 dlg.addEventListener('change', e => { if (e.target.id === 'tr-to') { draft.to = +e.target.value; tradeDialog(); } });
-const tool = (el, ic, l) => { el.innerHTML = svg(ic); el.setAttribute('aria-label', l); el.title = l; }, muteLabel = () => tool($('mute'), sfx.isMuted() ? 'mute' : 'sound', sfx.isMuted() ? 'Ton einschalten' : 'Ton ausschalten');
-$('mute').onclick = () => { sfx.setMuted(!sfx.isMuted()); muteLabel(); }; muteLabel(); tool($('b-top'), 'eye', 'Ansicht wechseln');
-$('b-top').onclick = () => { if (busy) return; topView = !topView; world.look(topView ? 'top' : 'home'); };
+const tool = (el, ic, l) => { el.innerHTML = svg(ic); el.setAttribute('aria-label', l); el.title = l; };
+const soundUi = () => { const off = sfx.isMuted(); tool($('sound'), off ? 'mute' : 'sound', 'Ton und Lautstärke'); $('mute').textContent = off ? 'Ton an' : 'Ton aus'; $('mute').setAttribute('aria-pressed', off); $('vol').value = off ? 0 : Math.round(sfx.volume() * 100); }, soundBox = on => { $('soundbox').hidden = !on; $('sound').setAttribute('aria-expanded', on); };
+const mute = () => { sfx.setMuted(!sfx.isMuted()); soundUi(); sfx.play('select'); };
+$('sound').onclick = () => soundBox($('soundbox').hidden); $('mute').onclick = mute; $('vol').oninput = e => { sfx.setVolume(e.target.value / 100); soundUi(); }; $('vol').onchange = () => sfx.play('select');
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#tools')) soundBox(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') soundBox(false); if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input:not([type=range]):not([type=checkbox]), select')) mute(); }); soundUi(); tool($('b-top'), 'eye', 'Ansicht wechseln');
+$('b-top').onclick = () => { if (busy) return; topView = !topView; sfx.play('view'); world.look(topView ? 'top' : 'home'); };
 
 // ---------- Startbildschirm ----------
 let slot = 0, toks = [0, 1, 2, 3, 4, 5], lobbySeats = [], myTok = Math.min(7, Math.max(0, +(store.get('tok') ?? 0) || 0));
 const defaults = ['Anna', 'Ben', 'Clara', 'David', 'Ella', 'Finn'], local = () => !$('lobby-main').hidden;
-const fail = m => { $('lobby-err').textContent = m; $('lobby-err').hidden = false; $('lobby-main').hidden = false; $('lobby-room').hidden = true; link?.close(); link = null; mode = null; busyLobby(false); picker(); };
+const fail = m => { sfx.play('error'); $('lobby-err').textContent = m; $('lobby-err').hidden = false; $('lobby-main').hidden = false; $('lobby-room').hidden = true; link?.close(); link = null; mode = null; busyLobby(false); picker(); };
 const busyLobby = on => { $('b-host').disabled = on; $('f-online').querySelector('.btn:not(#b-host)').disabled = on; $('b-host').textContent = on ? 'Verbinde …' : 'Raum erstellen'; };
 // Figurenwahl: lokal für den angetippten Spieler, im Raum für einen selbst
 function picker() {
@@ -191,7 +225,7 @@ function picker() {
   $('figs-for').textContent = L ? `Figur für ${$('names').querySelectorAll('input')[slot]?.value || `Spieler ${slot + 1}`}` : 'Wähle deine Figur';
   $('picker').innerHTML = TOKENS.map((t, i) => `<button type="button" class="fig ${i === cur ? 'on' : ''}" data-fig="${i}" aria-pressed="${i === cur}" ${i !== cur && used.includes(i) ? 'disabled' : ''}><img src="${world.icons[i]}" alt=""><span>${t}</span></button>`).join('');
 }
-$('picker').onclick = e => { const b = e.target.closest('[data-fig]'); if (!b) return; const i = +b.dataset.fig; if (local()) { toks[slot] = i; if (slot === 0) { myTok = i; store.set('tok', i); } nameInputs(); } else { store.set('tok', i); link?.pick(i); } };
+$('picker').onclick = e => { const b = e.target.closest('[data-fig]'); if (!b) return; const i = +b.dataset.fig; sfx.play('token'); if (local()) { toks[slot] = i; if (slot === 0) { myTok = i; store.set('tok', i); } nameInputs(); } else { store.set('tok', i); link?.pick(i); } };
 function nameInputs() {
   const n = +$('count').value, old = [...$('names').querySelectorAll('input')].map(i => i.value); slot = Math.min(slot, n - 1); for (let i = 0; i < n; i++) if (toks.slice(0, i).includes(toks[i])) toks[i] = TOKENS.findIndex((_, k) => !toks.slice(0, n).includes(k));
   $('names').innerHTML = defaults.slice(0, n).map((d, i) => `<label><button type="button" class="who ${i === slot ? 'on' : ''}" style="--c:${PLAYER_COLORS[i]}" data-who="${i}" aria-label="Figur für Spieler ${i + 1} wählen: ${TOKENS[toks[i]]}">${world ? `<img src="${world.icons[toks[i]]}" alt="">` : ''}</button><input maxlength="14" data-n="${i}" aria-label="Name Spieler ${i + 1}" value="${esc(old[i] ?? d)}"></label>`).join(''); picker();
@@ -202,19 +236,19 @@ $('count').onchange = nameInputs;
 $('f-local').onsubmit = e => { e.preventDefault(); const n = [...$('names').querySelectorAll('input')].map((x, i) => net.cleanName(x.value) || `Agent ${i + 1}`); startLocal(R.newGame(n, rng, toks.slice(0, n.length))); };
 
 function room(code) { roomCode = code; $('roomcode').textContent = code; $('lobby-main').hidden = true; $('lobby-room').hidden = false; $('b-start').hidden = mode !== 'host'; $('waiting').hidden = mode === 'host'; busyLobby(false); picker(); }
-function seats(list) { lobbySeats = list; $('seats').innerHTML = list.map((s, i) => `<li><span class="who" style="--c:${PLAYER_COLORS[i]}"><img src="${world.icons[s.tok]}" alt=""></span>${esc(s.name)}<small>${TOKENS[s.tok]}</small></li>`).join(''); $('b-start').disabled = list.length < 2; $('b-start').textContent = list.length < 2 ? 'Warte auf Mitspieler …' : `Mit ${list.length} Spielern starten`; picker(); }
+function seats(list) { if (list.length !== lobbySeats.length) sfx.play(list.length > lobbySeats.length ? 'join' : 'leave'); lobbySeats = list; $('seats').innerHTML = list.map((s, i) => `<li><span class="who" style="--c:${PLAYER_COLORS[i]}"><img src="${world.icons[s.tok]}" alt=""></span>${esc(s.name)}<small>${TOKENS[s.tok]}</small></li>`).join(''); $('b-start').disabled = list.length < 2; $('b-start').textContent = list.length < 2 ? 'Warte auf Mitspieler …' : `Mit ${list.length} Spielern starten`; picker(); }
 const myName = () => { const n = net.cleanName($('name').value) || 'Agent'; store.set('name', n); return n; };
 function begin(kind) { $('lobby-err').hidden = true; if (!window.Peer) { fail('Das Online-Modul konnte nicht geladen werden. Lade die Seite neu.'); return false; } mode = kind; busyLobby(true); return true; }
 $('b-host').onclick = () => {
   if (!begin('host')) return; me = 0;
-  link = net.host(myName(), myTok, { open: room, lobby: seats, action: applyAction, error: fail, presence(i, on) { if (S?.players[i]) { S.players[i].on = on; S.log.unshift(`${S.players[i].name} ${on ? 'ist wieder da' : 'hat die Verbindung verloren'}.`); publish([]); } } });
+  link = net.host(myName(), myTok, { open: room, lobby: seats, action: applyAction, error: fail, presence(i, on) { if (S?.players[i]) { sfx.play(on ? 'join' : 'leave'); S.players[i].on = on; S.log.unshift(`${S.players[i].name} ${on ? 'ist wieder da' : 'hat die Verbindung verloren'}.`); publish([]); } } });
 };
 $('f-online').onsubmit = e => {
-  e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4}$/.test(code)) { $('lobby-err').textContent = 'Der Raum-Code hat 4 Zeichen.'; $('lobby-err').hidden = false; return; }
+  e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z0-9]{4}$/.test(code)) { sfx.play('error'); $('lobby-err').textContent = 'Der Raum-Code hat 4 Zeichen.'; $('lobby-err').hidden = false; return; }
   if (!begin('client')) return;
   link = net.join(code, myName(), myTok, {
     lobby: seats, error: m => { if (view) { $('net').textContent = m; $('net').hidden = false; } else fail(m); },
-    seat(i) { me = i; if (!view) room(code); else render(); }, status(on) { $('net').hidden = on; $('net').textContent = 'Verbindung zum Host verloren. Verbinde neu …'; },
+    seat(i) { me = i; if (!view) room(code); else render(); }, status(on) { if ($('net').hidden !== on) sfx.play(on ? 'join' : 'leave'); $('net').hidden = on; $('net').textContent = 'Verbindung zum Host verloren. Verbinde neu …'; },
     state(s, ev, full) { if (document.body.classList.contains('in-lobby')) enterGame(); receive(s, ev, full); },
   });
 };

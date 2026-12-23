@@ -17,8 +17,10 @@
 <div id="hud">
   <div id="players"></div>
   <div id="bar"><p id="hint" role="status"></p><nav id="acts" aria-label="Aktionen"></nav></div>
-  <nav id="tools" aria-label="Ansicht"><button id="b-top"></button><button id="mute"></button></nav>
+  <p id="mood" role="status" hidden></p>
 </div>
+<nav id="tools" aria-label="Ansicht und Ton"><button id="b-top"></button><div id="soundbox" hidden><label for="vol">Lautstärke</label><input id="vol" type="range" min="0" max="100" step="5"><button id="mute" class="btn"></button></div><button id="sound" aria-controls="soundbox" aria-expanded="false"></button></nav>
+<div id="caption" role="status" hidden></div>
 <div id="alert" role="status" hidden><h2>Hinweis</h2><p></p></div>
 <div id="net" role="alert" hidden></div>
 

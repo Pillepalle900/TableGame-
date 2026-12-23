@@ -46,5 +46,5 @@ export function buildRoom(aniso) {
   const city = buildDiorama(); city.scale.setScalar(17); city.position.set(0, -70, -W - 92); root.add(city);
   const land = add(new THREE.PlaneGeometry(900, 500).rotateX(-Math.PI / 2), mat('#b3ab97', { roughness: 1 }), 480, -71, -W - 210); land.receiveShadow = false; add(new THREE.PlaneGeometry(700, 500).rotateX(-Math.PI / 2), mat('#2a94a6', { roughness: .4 }), -385, -70.9, -W - 210);
   const hx = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat('#fff'), 900), m4 = new THREE.Matrix4(); for (let i = 0; i < 900; i++) { let x, z; do { x = -30 + q() * 330; z = -W - 30 - q() * 330; } while (Math.abs(x) < 77 && z > -W - 176); const h = 5 + q() ** 4 * 60, w = 5 + q() * 7; hx.setMatrixAt(i, m4.makeScale(w, h, w).setPosition(x, -71 + h / 2, z)); hx.setColorAt(i, C.setHSL(.1, .16, .55 + q() * .3)); } root.add(hx);
-  root.userData.tick = city.userData.tick; return root;
+  root.userData = { tick: city.userData.tick, city }; return root;
 }

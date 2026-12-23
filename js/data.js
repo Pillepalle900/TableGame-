@@ -36,7 +36,7 @@ export const TILES = [
   chest(),
   st('Intelligence Avenue', 'orange', 180, 100, [14, 70, 200, 550, 750, 950], 'Hier wohnt Intelligenz. Politiker sind nur auf der Durchreise.'),
   st('Command Center Street', 'orange', 200, 100, [16, 80, 220, 600, 800, 1000], 'Vierzig Bildschirme, auf zweien läuft Solitär.'),
-  { type: 'parking', name: 'No Questions Zone', sub: 'Free Parking', note: 'Nichts passiert. Und falls doch, hat es niemand gesehen.' },
+  { type: 'parking', name: 'No Questions Zone', sub: 'Free Parking', note: 'Hier wartet der Jackpot. Wer landet, nimmt alles mit, und niemand hat es gesehen.' },
   st('Target Square', 'red', 220, 150, [18, 90, 250, 700, 875, 1050], 'Ein ganz normaler Marktplatz mit auffällig vielen Zeitungslesern.'),
   chance(),
   st('Black Ops Road', 'red', 220, 150, [18, 90, 250, 700, 875, 1050], 'Google Maps zeigt hier nur einen großen Pixel.'),
@@ -75,7 +75,7 @@ export const DECKS = {
 export function fxText([k, v, w]) {
   if (k === 'cash') return v > 0 ? `Du erhältst ${v}M` : `Du zahlst ${-v}M`;
   if (k === 'goto') return v ? `Ziehe vor bis ${TILES[v].name}` : 'Ziehe vor bis GO, +200M';
-  return { imm: 'Freikarte: behalten', jail: 'Direkt ins Asset Holding', back: `${v} Felder zurück`, near: v === 'station' ? 'Zur nächsten Station' : 'Zum nächsten Werk', repairs: `${v}M je Bunker, ${w}M je HQ`, toEach: `Zahle jedem ${v}M`, fromEach: `Jeder zahlt dir ${v}M` }[k];
+  return { imm: 'Freikarte: behalten', jail: 'Direkt ins Asset Holding', back: `${v} Felder zurück`, near: v === 'station' ? 'Zur nächsten Station' : 'Zum nächsten Werk', repairs: `${v}M je Bunker, ${w}M je HQ`, toEach: `Zahle jedem ${v}M`, fromEach: `Jeder zahlt dir ${v}M`, brit: `Jeder schenkt dir ${v}M` }[k];
 }
 
 // fx: [Art, Wert]
@@ -111,5 +111,13 @@ export const CARDS = {
     { x: 'Codename gewechselt. Beginne die Operation von vorn.', fx: ['goto', 0] },
     { x: 'Koalitionskrise! Renovierung: 25M je Bunker, 100M je Command HQ.', fx: ['repairs', 25, 100] },
     { x: 'Sitzung auf dem Target Square. Tagesordnung: geheim.', fx: ['goto', 21] },
+    { x: 'Mazel Tov – Surprise Brit Mila! Du gehörst jetzt offiziell dazu. Die ganze Familie legt zusammen.', fx: ['brit', 50], art: 'scissors' },
   ],
+};
+
+// Globale Ereignisse: Banner und Erklärung
+export const GLOBAL = {
+  shabbat: { icon: '🕯️', title: 'Shabbat Rest', text: 'Eine Runde lang zahlt niemand Miete und niemand kauft oder baut. Alle würfeln und ziehen einfach weiter.' },
+  mitzvah: { icon: '🎉', title: 'Bar Mitzvah Season', text: 'Alle feiern! Jeder schenkt 5 % seines Geldes in den Jackpot auf Free Parking und bekommt im nächsten Zug einen Extrawurf.' },
+  brit: { icon: '✂️', title: 'Surprise Brit Mila!', text: 'Willkommen im Club! Jeder Mitspieler schenkt 50M.' },
 };

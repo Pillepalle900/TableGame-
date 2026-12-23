@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILES, SLOT_FACES } from '../js/data.js';
-import { newGame, act, rentFor, canBuild, canSell, canMortgage, owned, tradeValid } from '../js/rules.js';
+import { TILES, SLOT_FACES, CARDS } from '../js/data.js';
+import { newGame, act, rentFor, canBuild, canSell, canMortgage, owned, tradeValid, canBuy, upgrade } from '../js/rules.js';
 
 const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const dice = (a, b) => { const q = [(a - .5) / 6, (b - .5) / 6]; return () => q.shift() ?? 0; };
@@ -76,8 +76,43 @@ test('Handel', () => {
   assert.equal(tradeValid(S, 0, { ...deal, give: [3], get: [1], pay: 1e9 }), false);
   assert.equal(tradeValid(S, 0, { to: 1, give: [3], get: [], pay: -5, ask: 0 }), false);
 });
+// Runde 2 geht zu Ende, der Zufall r entscheidet über das Ereignis von Runde 3
+const toRound3 = (S, ...r) => { Object.assign(S, { cur: S.players.length - 1, round: 2, phase: 'act' }); return act(S, S.cur, { t: 'end' }, () => r.shift() ?? .99); };
+test('Shabbat Rest: eine Runde ohne Miete, Kauf, Bau und Handel', () => {
+  const S = game(); give(S, 1, 1, 3); give(S, 0, 6, 8, 9);
+  assert.ok(toRound3(S, 0, 0).some(e => e.t === 'shabbat')); assert.equal(S.shabbat, true);
+  const ev = act(S, 0, { t: 'roll' }, dice(1, 2)); assert.ok(ev.some(e => e.t === 'shalom' && e.to === 1)); assert.equal(S.players[0].cash, 1500);
+  assert.equal(canBuild(S, 0, 6), false); assert.equal(act(S, 0, { t: 'trade', deal: { to: 1, give: [6], get: [1], pay: 0, ask: 0 } }), null);
+  act(S, 0, { t: 'end' }); act(S, 1, { t: 'roll' }, dice(2, 3)); assert.equal(canBuy(S), false); assert.equal(act(S, 1, { t: 'buy' }), null);
+  assert.ok(act(S, 1, { t: 'end' }, () => .1).some(e => e.t === 'shabbatEnd')); assert.equal(S.shabbat, false);
+  assert.equal(S.lastRound, 3); // Pause: kein zweites Ereignis direkt danach
+});
+test('Bar Mitzvah: 5 % in den Jackpot, genau ein Extrawurf, Free Parking zahlt aus', () => {
+  const S = game(3); S.players[1].cash = 390; toRound3(S, 0, .9);
+  assert.deepEqual(S.players.map(p => p.cash), [1425, 370, 1425]); assert.equal(S.jackpot, 170); assert.ok(S.players.every(p => p.luck));
+  S.players[0].pos = 17; act(S, 0, { t: 'roll' }, dice(1, 2));
+  assert.equal(S.players[0].cash, 1595); assert.equal(S.jackpot, 0); assert.equal(S.again, 'luck'); assert.equal(act(S, 0, { t: 'end' }), null);
+  S.players[0].pos = 0; act(S, 0, { t: 'roll' }, dice(4, 6)); assert.equal(S.again, false); assert.ok(act(S, 0, { t: 'end' }));
+});
+test('Extrawurf bleibt in Haft aufgespart und kommt nach dem Pasch', () => {
+  let S = game(); Object.assign(S.players[0], { pos: 10, held: true, luck: true });
+  act(S, 0, { t: 'roll' }, dice(1, 2)); assert.equal(S.again, false); assert.equal(S.players[0].luck, true);
+  S = game(); Object.assign(S.players[0], { pos: 10, luck: true });
+  act(S, 0, { t: 'roll' }, dice(5, 5)); assert.equal(S.again, true); act(S, 0, { t: 'roll' }, dice(4, 6)); assert.notEqual(S.players[0].luck, S.players[0].held ? false : true);
+});
+test('Brit Mila: 50M von jedem, nichts von der Bank, Aura für einen Umlauf', () => {
+  const S = game(3), i = CARDS.chance.findIndex(c => c.fx[0] === 'brit'); S.decks.chance.unshift(...S.decks.chance.splice(S.decks.chance.indexOf(i), 1));
+  S.players[1].cash = 30; S.players[0].pos = 4; act(S, 0, { t: 'roll' }, dice(1, 2));
+  assert.deepEqual(S.players.map(p => p.cash), [1580, 0, 1450]); assert.equal(S.players[0].aura, true);
+  for (let k = 0; k < 3; k++) { S.phase = 'act'; S.again = false; act(S, S.cur, { t: 'end' }, () => .99); }
+  assert.equal(S.cur, 0); assert.equal(S.players[0].aura, false);
+});
+test('Alter Spielstand wird ergänzt', () => {
+  const S = game(); for (const k of ['jackpot', 'shabbat', 'lastEvent', 'lastRound']) delete S[k]; S.players.forEach(p => { delete p.luck; delete p.aura; }); S.decks.chance = S.decks.chance.filter(i => i < 14);
+  upgrade(S); assert.equal(S.jackpot, 0); assert.equal(S.decks.chance.length, CARDS.chance.length); assert.equal(S.players[0].luck, false);
+});
 test('300 zufällige Partien bleiben konsistent', () => {
-  let done = 0;
+  let done = 0; const seen = {};
   for (let g = 0; g < 300; g++) {
     const r = seeded(g), S = newGame(['A', 'B', 'C', 'D', 'E', 'F'].slice(0, 2 + g % 5), r);
     for (let k = 0; k < 4000 && S.phase !== 'over'; k++) {
@@ -93,12 +128,14 @@ test('300 zufällige Partien bleiben konsistent', () => {
         }
         for (const t of owned(S, c)) act(S, c, { t: 'build', id: t.id }, r);
         act(S, c, { t: 'imm' }, r); act(S, c, { t: 'buy' }, r);
-        assert.ok(act(S, c, { t: 'roll' }, r) || act(S, c, { t: 'end' }, r), 'Spiel hängt');
+        const ev = act(S, c, { t: 'roll' }, r) || act(S, c, { t: 'end' }, r); assert.ok(ev, 'Spiel hängt'); ev.forEach(e => { seen[e.t] = (seen[e.t] || 0) + 1; });
       }
       for (const p of S.players) assert.ok(Number.isInteger(p.cash) && p.cash >= 0 && p.pos >= 0 && p.pos < 40);
+      assert.ok(Number.isInteger(S.jackpot) && S.jackpot >= 0);
       for (const o of Object.values(S.own)) assert.ok(!S.players[o.o].out && o.h >= 0 && o.h <= 5);
     }
     if (S.phase === 'over') done++;
   }
+  for (const k of ['shabbat', 'shabbatEnd', 'shalom', 'mitzvah', 'jackpot', 'brit']) assert.ok(seen[k] > 50, `${k}: ${seen[k]}`);
   assert.ok(done > 100, `nur ${done} beendet`);
 });

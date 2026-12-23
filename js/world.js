@@ -7,10 +7,12 @@ import { tileCanvas, cornerCanvas, cardFront, cardBack, pageEdge, innerCanvas, d
 import { buildRoom, TABLE_Y } from './room.js';
 import { tokenMesh, tokenImages } from './tokens.js';
 import { play } from './audio.js';
+import { Effects } from './effects.js';
 
 const TW = 1.75, TD = 3, HALF = TW * 4.5 + TD, MID = HALF - TD / 2, INNER = HALF - TD, TH = .14, RIM = .34, DIE = .82;
 const ease = k => (k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2), lin = k => k;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+const bounce = k => 1 - (1 - k) ** 2 * Math.abs(Math.cos(k * 7)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const turnTo = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)); // kürzester Drehweg
 
 // Lage eines Felds: Mittelpunkt und Drehung (lokales +z zeigt zum Brettrand)
@@ -36,8 +38,8 @@ export class World {
     const scene = this.scene = new THREE.Scene(); scene.background = new THREE.Color('#bcd3e6'); scene.fog = new THREE.Fog('#bcd3e6', 170, 460);
     const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .38; pm.dispose();
     this.camera = new THREE.PerspectiveCamera(40, 1, .3, 900); scene.add(this.camera);
-    const sun = new THREE.DirectionalLight('#fff4e4', 2.35); sun.position.set(-9, 30, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .03; sun.shadow.radius = 4;
-    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 }); scene.add(sun, new THREE.HemisphereLight('#e6eefc', '#6b4a34', .8));
+    const sun = this.sun = new THREE.DirectionalLight('#fff4e4', 2.35); sun.position.set(-9, 30, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .03; sun.shadow.radius = 4;
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 }); this.hemi = new THREE.HemisphereLight('#e6eefc', '#6b4a34', .8); scene.add(sun, this.hemi);
 
     const C = this.controls = new OrbitControls(this.camera, R.domElement);
     Object.assign(C, { enableDamping: true, dampingFactor: .08, minDistance: 6, maxDistance: 80, maxPolarAngle: 1.4, screenSpacePanning: false });
@@ -45,6 +47,8 @@ export class World {
     C.addEventListener('change', () => { C.target.x = THREE.MathUtils.clamp(C.target.x, -14, 14); C.target.z = THREE.MathUtils.clamp(C.target.z, -14, 14); C.target.y = THREE.MathUtils.clamp(C.target.y, 0, 3); });
 
     this.#board(); this.#dice(); this.#picking();
+    this.fx = new Effects(this, { top: TH, city: this.room.userData.city, poses: TILES.map(t => tilePose(t.id)) });
+    { const p = tilePose(10), o = V(.45, 0, -.42).applyAxisAngle(UP, p.rot); this.fx.cage.position.set(p.x + o.x, TH, p.z + o.z); this.fx.cage.rotation.y = p.rot; }
     new ResizeObserver(() => this.resize()).observe(el); this.resize(); this.look('lobby', 1, true);
     let last = performance.now(); R.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); last = now; this.#tick(dt); });
   }
@@ -90,9 +94,9 @@ export class World {
   #tick(dt) {
     this.time += dt;
     for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k === 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.res(); } }
-    this.room.userData.tick(this.time);
+    this.room.userData.tick(this.time); this.fx.tick(dt);
     if (this.goal) {
-      const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = Math.sin(this.time * .08) * .5;
+      const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = Math.sin(this.time * .08) * .5; else if (this.mode === 'orbit' && !still) G.yaw += dt * .42;
       const yaw = turnTo(c.yaw, G.yaw), L = THREE.MathUtils.lerp; this.#place({ at: c.at.lerp(G.at, k), yaw: L(c.yaw, yaw, k), pitch: L(c.pitch, G.pitch, k), dist: L(c.dist, G.dist, k) });
     }
     if (this.controls.enabled) this.controls.update(); this.renderer.render(this.scene, this.camera);
@@ -101,13 +105,14 @@ export class World {
   #place({ at, yaw, pitch, dist }) { this.controls.target.copy(at); this.camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * dist, at.y + Math.sin(pitch) * dist, at.z + Math.cos(yaw) * Math.cos(pitch) * dist); this.camera.lookAt(at); }
   // Sitzplatz am Tisch: Seite und seitlicher Versatz (ab 5 Spielern teilen sich zwei eine Seite)
   seat(i) { const side = this.count === 3 ? [0, 2, 1][i] : [0, 2, 1, 3, 0, 2][i], share = this.count > 4 && (side === 0 || side === 2) && (side === 0 ? true : this.count > 5); return { yaw: [0, -Math.PI / 2, Math.PI, Math.PI / 2][side], off: share ? (i < 4 ? -5.2 : 5.2) : 0, scale: share ? .62 : 1 }; }
-  // mode: lobby | home (Übersicht vom Sitzplatz) | dice | top | tile
+  // mode: lobby | home (Übersicht vom Sitzplatz) | dice | top | tile | orbit (kreist um die Brettmitte)
   look(mode, speed = 3.2, snap, tile) {
     this.mode = mode; const a = this.camera.aspect, tall = a < 1, yaw = this.seat(this.home ?? this.active).yaw, at = (out, y = 0) => V(Math.sin(yaw) * out, y, Math.cos(yaw) * out), wide = Math.max(1, (HALF + 1.6) / (this.tan * a) / 30);
     let g;
     if (mode === 'lobby') g = { at: V(0, 1, -2), yaw: 0, pitch: .36, dist: tall ? 42 : 34 };
     else if (mode === 'top') g = { at: V(0, 0, 0), yaw, pitch: 1.53, dist: Math.max(HALF + 1, (HALF + 1) / a) / this.tan };
     else if (mode === 'tile') { const p = tilePose(tile), inn = p.corner ? 1 : 1.7; g = { at: V(p.x - Math.sin(p.rot) * inn, 0, p.z - Math.cos(p.rot) * inn), yaw: p.rot, pitch: .98, dist: tall ? 15 : 12.5 }; }
+    else if (mode === 'orbit') g = { at: V(0, tall ? 1 : 1.6, 0), yaw: this.#rig().yaw, pitch: .5, dist: 27 * wide };
     else if (mode === 'dice') g = { at: at(1.5, 1), yaw: yaw + .1, pitch: .43, dist: 33 * wide };
     else g = { at: at(tall ? 2.4 : 3.4), yaw, pitch: tall ? .98 : .74, dist: 32.5 * wide };
     this.goal = { ...g, speed }; if (snap) this.#place(g);
@@ -144,10 +149,11 @@ export class World {
     return null;
   }
   async rollDice(d, seed) {
-    this.look('dice', 2.6); const sim = this.#simulate(seed || 1), axis = n => [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), V(0, 0, -1), V(0, -1, 0), V(-1, 0, 0)][n - 1];
+    this.look('dice', 2.6); play('shake'); const sim = this.#simulate(seed || 1), axis = n => [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), V(0, 0, -1), V(0, -1, 0), V(-1, 0, 0)][n - 1];
     this.dice.forEach(m => { m.visible = m.castShadow = true; m.scale.setScalar(1); });
     if (sim) {
       const fix = d.map((n, i) => new THREE.Quaternion().setFromUnitVectors(axis(n), sim.up[i])), hits = [...sim.hits], N = sim.frames.length - 1, view = new THREE.Quaternion().setFromAxisAngle(UP, this.seat(this.active).yaw); let last = -9;
+      await this.tween(.4, k => this.dice.forEach((m, i) => { m.position.copy(sim.frames[0][i][0]).applyQuaternion(view); m.position.x += Math.sin(k * 40 + i * 2) * .22; m.position.y += TH + Math.abs(Math.sin(k * 24 + i)) * .5; m.quaternion.copy(sim.frames[0][i][1]).multiply(fix[i]).premultiply(view); m.scale.setScalar(Math.min(1, k * 4)); m.rotateX(Math.sin(k * 30 + i) * .5 * (1 - k)); }), lin); this.dice.forEach(m => m.scale.setScalar(1));
       await this.tween(N / 60, k => {
         const f = k * N, a = Math.floor(f), b = Math.min(N, a + 1);
         this.dice.forEach((m, i) => { m.position.lerpVectors(sim.frames[a][i][0], sim.frames[b][i][0], f - a).applyQuaternion(view); m.position.y += TH; m.quaternion.slerpQuaternions(sim.frames[a][i][1], sim.frames[b][i][1], f - a).multiply(fix[i]).premultiply(view); });
@@ -158,7 +164,7 @@ export class World {
     // Würfel fliegen groß vor die Kamera, Augenzahl nach vorn
     const cam = this.camera, from = this.dice.map(m => [m.position.clone(), m.quaternion.clone()]), z = -6, h = -z * this.tan, s = Math.min(h * .56, h * cam.aspect * .62) / DIE, upright = d.map((n, i) => { const q = new THREE.Quaternion().setFromUnitVectors(axis(n), V(0, 0, 1)); return new THREE.Quaternion().setFromEuler(new THREE.Euler(.12, i ? .2 : -.2, 0)).multiply(q); });
     const pose = k => { cam.updateMatrixWorld(); this.dice.forEach((m, i) => { m.position.lerpVectors(from[i][0], cam.localToWorld(V((i ? 1 : -1) * s * DIE * .8, h * .06, z)), k); m.quaternion.slerpQuaternions(from[i][1], cam.quaternion.clone().multiply(upright[i]), k); m.scale.setScalar(1 + (s - 1) * k); }); };
-    this.dice.forEach(m => { m.castShadow = false; }); play('card'); await this.tween(.55, pose); await this.tween(1, () => pose(1)); await this.tween(.22, k => { pose(1); this.dice.forEach(m => m.scale.setScalar(Math.max(.01, s * (1 - k)))); }); this.dice.forEach(m => { m.visible = false; });
+    this.dice.forEach(m => { m.castShadow = false; }); play('zoom'); await this.tween(.55, pose); const twin = d[0] === d[1]; play(twin ? 'double' : 'result', d[0] + d[1]); if (twin) this.dice.forEach(m => this.fx.burst(m.position.clone(), { n: 22, speed: 1.6, up: 1.6, size: .1, life: .8 })); await this.tween(1, () => pose(1)); await this.tween(.22, k => { pose(1); this.dice.forEach(m => m.scale.setScalar(Math.max(.01, s * (1 - k)))); }); this.dice.forEach(m => { m.visible = false; });
   }
 
   // ---------- Figuren ----------
@@ -168,30 +174,78 @@ export class World {
     return o.applyAxisAngle(UP, t.rot).add(V(t.x, TH, t.z));
   }
   #glow(id, on) { const g = this.tiles[id].userData.glow, a = g.material.opacity, b = on ? .6 : 0; g.visible = true; this.tween(.25, k => { g.material.opacity = a + (b - a) * k; if (k === 1 && !on) g.visible = false; }); }
-  async #hop(m, to, dur, h) { const a = m.position.clone(); await this.tween(dur, k => { m.position.lerpVectors(a, to, k); m.position.y = TH + Math.sin(k * Math.PI) * h; }, lin); play('step'); }
+  async #hop(m, to, dur, h, n = 0) { const a = m.position.clone(); await this.tween(dur, k => { m.position.lerpVectors(a, to, k); m.position.y = TH + Math.sin(k * Math.PI) * h; }, lin); play('step', n); }
   async moveToken(i, from, to, back) {
     const m = this.tokens[i], n = back ? (from - to + 40) % 40 : (to - from + 40) % 40, dur = Math.max(.12, Math.min(.36, 4 / n)), path = Array.from({ length: n }, (_, s) => (from + (back ? -s - 1 : s + 1) + 40) % 40);
     path.forEach(p => this.#glow(p, true)); this.look('tile', 4, false, from); await this.wait(.75);
-    for (const p of path) { this.look('tile', 5, false, p); m.userData.pos = p; const r0 = m.rotation.y, r1 = turnTo(r0, tilePose(p).rot); if (r0 !== r1) this.tween(dur, k => { m.rotation.y = r0 + (r1 - r0) * k; }); await this.#hop(m, this.#spot(i, p), dur, .5); if (p !== to) this.#glow(p, false); }
+    let hop = 0; for (const p of path) { this.look('tile', 5, false, p); m.userData.pos = p; const r0 = m.rotation.y, r1 = turnTo(r0, tilePose(p).rot); if (r0 !== r1) this.tween(dur, k => { m.rotation.y = r0 + (r1 - r0) * k; }); await this.#hop(m, this.#spot(i, p), dur, .5, hop++); if (p !== to) this.#glow(p, false); }
     await this.wait(.6); this.#glow(to, false);
   }
-  async jail(i) { play('jail'); const m = this.tokens[i]; m.userData.pos = 10; this.look('tile', 2.6, false, 10); m.rotation.y = 0; await this.#hop(m, this.#spot(i, 10, true), 1, 4); await this.wait(.5); }
+  // Ankunft: Welle auf dem Feld und ein zum Feld passender Klang
+  async land(id, sound, color) { const p = tilePose(id); this.fx.pulse(p, color); if (sound) play(sound); await this.wait(sound === 'station' || sound === 'gotojail' ? .95 : .45); }
+  async go() { const p = tilePose(0); play('go'); this.fx.pulse(p, '#ffd766', 3, .9); this.fx.burst(V(p.x, TH + .4, p.z), { n: 60, up: 7 }); await this.wait(.4); }
+  turn(i) { const m = this.tokens[i]; play('turn'); this.fx.pulse(m.position, PLAYER_COLORS[i], 2.4, .9); const y = m.position.y; this.tween(.55, k => { m.position.y = y + Math.abs(Math.sin(k * Math.PI * 2)) * .7 * (1 - k * .5); if (k === 1) m.position.y = y; }, lin); }
+  async free(i) { // Käfig hebt sich, Figur springt heraus
+    const c = this.fx.cage, m = this.tokens[i]; this.look('tile', 3.4, false, 10); await this.wait(.5); play('free'); c.visible = true; await this.tween(.5, k => { c.position.y = TH + k * 5; }); await this.#hop(m, this.#spot(i, 10), .5, 1.2); this.fx.burst(m.position.clone().setY(TH + .3)); c.visible = false; c.position.y = TH; await this.wait(.25);
+  }
+  async jail(i) { play('jail'); const m = this.tokens[i]; m.userData.pos = 10; this.look('tile', 2.6, false, 10); m.rotation.y = 0; await this.#hop(m, this.#spot(i, 10, true), 1, 4); const c = this.fx.cage; if (!c.visible) { c.visible = true; await this.tween(.45, k => { c.position.y = TH + (1 - k) * 7; }, k => k * k); } play('bars'); this.fx.burst(c.position.clone(), { color: '#b9b2a6', dust: true, n: 40, speed: 4, up: 1.4, size: .7 }); await this.wait(.7); }
 
   // ---------- Geld und Besitzkarten auf dem Tisch ----------
   #desk(i, x, z, y = 0) { const s = this.seat(i); return V(s.off + x * s.scale, TABLE_Y + y, HALF + RIM + z * s.scale + (s.scale < 1 ? .35 : 0)).applyAxisAngle(UP, s.yaw); }
   money(i, cash) {
     const P = this.piles[i]; if (!P || P.cash === cash) return; P.cash = cash; P.g.clear(); const s = this.seat(i);
     bills(cash).forEach((n, k) => { for (let j = 0; j < Math.min(n, 6); j++) { const m = new THREE.Mesh(this.noteGeo, this.noteMat[k]); m.scale.setScalar(s.scale); m.position.copy(this.#desk(i, (k - 3) * 2.1 + Math.sin(j * 5 + k) * .05 * j, 2.75 + Math.cos(j * 3 + k) * .05 * j, .015 + j * .027)); m.rotation.y = s.yaw + Math.sin(j * 7 + k * 3) * .035 * j; m.castShadow = m.receiveShadow = true; P.g.add(m); } });
+    this.tween(.35, k => { P.g.position.y = Math.sin(k * Math.PI) * .35; });
   }
-  async pay(from, to, n) { // Schein fliegt vom Zahler zum Empfänger; null ist die Bank
-    const k = Math.max(0, bills(n === 1500 ? 1000 : n).findLastIndex(x => x)), p = i => (i === null ? V(0, .5, 0) : this.#desk(i, (k - 3) * 2.1, 2.75, .3)), a = p(from), b = p(to), m = this.#mesh(this.noteGeo, this.noteMat[k], a.x, a.y, a.z), r0 = from === null ? 0 : this.seat(from).yaw, r1 = turnTo(r0, to === null ? 0 : this.seat(to).yaw);
-    this.look('home', 3.6); await this.wait(.35); play('card'); await this.tween(.8, t => { m.position.lerpVectors(a, b, t); m.position.y += Math.sin(t * Math.PI) * 3; m.rotation.y = r0 + (r1 - r0) * t; }); this.scene.remove(m);
+  // Schein fliegt vom Zahler zum Empfänger; null ist die Bank, 'pot' der Jackpot auf Free Parking
+  #at(who, k) { const p = tilePose(20); return who === null ? V(0, .5, 0) : who === 'pot' ? V(p.x, TH + .4, p.z) : this.#desk(who, (k - 3) * 2.1, 2.75, .3); }
+  async #fly(from, to, n, late = 0) {
+    const k = Math.max(0, bills(n === 1500 ? 1000 : n).findLastIndex(x => x)), yaw = w => (typeof w === 'number' ? this.seat(w).yaw : 0), a = this.#at(from, k), b = this.#at(to, k), m = this.#mesh(this.noteGeo, this.noteMat[k], a.x, a.y, a.z), r0 = yaw(from), r1 = turnTo(r0, yaw(to)); m.visible = false;
+    if (late) await this.wait(late); m.visible = true; await this.tween(.8, t => { m.position.lerpVectors(a, b, t); m.position.y += Math.sin(t * Math.PI) * 3; m.rotation.set(Math.sin(t * Math.PI * 2) * .5, r0 + (r1 - r0) * t, 0); }); this.scene.remove(m);
+  }
+  async pay(from, to, n) { this.look('home', 3.6); await this.wait(.35); play('bill'); await this.#fly(from, to, n); }
+  async gather(list, to) { this.look(to === 'pot' ? 'top' : 'home', 3.6); await this.wait(.4); play('gather'); await Promise.all(list.map(([i, n], j) => this.#fly(i, to, n, j * .09))); this.fx.burst(this.#at(to, 2), { n: 30 }); }
+  async jackpot(i, n) { const p = tilePose(20), at = V(p.x, TH + .4, p.z); this.look('tile', 3.6, false, 20); await this.wait(.5); play('jackpot'); this.fx.confetti({ at, n: 160, gold: true, burst: true }); this.fx.burst(at, { n: 60, up: 7 }); await this.wait(1.1); this.look('home', 3.6); const parts = Math.min(5, 1 + Math.floor(n / 60)); this.pot(0); await Promise.all(Array.from({ length: parts }, (_, j) => this.#fly('pot', i, Math.ceil(n / parts), j * .12))); }
+  pot(n) { // sichtbarer Geldstapel auf Free Parking
+    if (this.potN === n) return; this.potN = n; this.potG ??= (() => { const g = new THREE.Group(), p = tilePose(20); g.position.set(p.x, TH, p.z); g.rotation.y = p.rot; this.scene.add(g); return g; })(); this.potG.clear(); let c = 0;
+    bills(n).forEach((q, k) => { for (let j = 0; j < Math.min(q, 4); j++, c++) { const m = new THREE.Mesh(this.noteGeo, this.noteMat[k]); m.scale.setScalar(.42); m.position.set(.35 + Math.sin(c * 2.4) * .3, .012 + c * .013, .55 + Math.cos(c * 1.7) * .22); m.rotation.y = c * 1.1; m.castShadow = m.receiveShadow = true; this.potG.add(m); } });
   }
   #deedMats(id, m) { const k = `${id}${m ? 'm' : ''}`; return this.deedMat[k] ??= [this.paper, this.paper, new THREE.MeshStandardMaterial({ map: texture(m ? deedBack(id) : deedCanvas(id), this.an), roughness: .6 }), this.paper, this.paper, this.paper]; }
   #deedAt(S, id) { const o = S.own[id].o, g = t => GROUPS.indexOf(t.color ?? t.type), t = TILES[id], mine = TILES.filter(x => S.own[x.id]?.o === o), cols = [...new Set(mine.map(g))].sort((a, b) => a - b), c = cols.indexOf(g(t)), n = mine.filter(x => g(x) === g(t)).findIndex(x => x.id === id); return this.#desk(o, (c - (cols.length - 1) / 2) * 1.72, 6 + n * .62, .03 + n * .032); }
   async buy(i, id, S) { // Besitzkarte wandert vom Stapel zum Käufer
     const [x, z, r] = DECK_AT.deeds, a = V(x, 1, z), T = { ...S, own: { ...S.own, [id]: { o: i, h: 0, m: false } } }, b = this.#deedAt(T, id), s = this.seat(i), m = this.#mesh(this.deedGeo, this.#deedMats(id), a.x, a.y, a.z), r1 = turnTo(r, s.yaw);
-    this.look('home', 3.6); play('card'); await this.tween(.9, k => { m.position.lerpVectors(a, b, k); m.position.y += Math.sin(k * Math.PI) * 4; m.rotation.set(Math.sin(k * Math.PI) * .5, r + (r1 - r) * k, 0); m.scale.setScalar(1 + (s.scale - 1) * k); }); this.scene.remove(m);
+    this.look('home', 3.6); play('card'); this.#relay(T, .9); await this.tween(.9, k => { m.position.lerpVectors(a, b, k); m.position.y += Math.sin(k * Math.PI) * 4; m.rotation.set(Math.sin(k * Math.PI) * .5, r + (r1 - r) * k, 0); m.scale.setScalar(1 + (s.scale - 1) * k); }); m.userData.tile = id; this.deeds[id] = { m }; play('buy'); this.fx.burst(b.clone().setY(.3), { n: 26, speed: 2.4 }); this.fx.pulse(tilePose(id), PLAYER_COLORS[i]); await this.wait(.35);
+  }
+  // Alle liegenden Besitzkarten gleiten an ihren neuen Platz; ids fliegen in hohem Bogen
+  async #relay(S, dur, ids = []) {
+    const L = Object.entries(this.deeds).filter(([id]) => S.own[id]).map(([id, { m }]) => { const s = this.seat(S.own[id].o); return { m, a: m.position.clone(), b: this.#deedAt(S, +id), r: m.rotation.y, q: turnTo(m.rotation.y, s.yaw), s0: m.scale.x, s1: s.scale, h: ids.includes(+id) ? 4 : 0 }; });
+    await this.tween(dur, k => L.forEach(d => { d.m.position.lerpVectors(d.a, d.b, k); d.m.position.y += Math.sin(k * Math.PI) * d.h; d.m.rotation.y = d.r + (d.q - d.r) * k; d.m.scale.setScalar(d.s0 + (d.s1 - d.s0) * k); }));
+  }
+  async offer(ids) { play('offer'); this.look('home', 3.6); await Promise.all(ids.map(id => this.deeds[id]?.m).filter(Boolean).map(m => { const y = m.position.y; return this.tween(1, k => { m.position.y = y + Math.sin(k * Math.PI) * 1.4; }); })); }
+  async deal(from, to, ids, S) { this.look('home', 3.6); await this.wait(.3); play('deal'); for (const id of ids) { S.own[id].o = S.own[id].o === from ? to : from; } await this.#relay(S, 1.1, ids); for (const id of ids) { this.#property(TILES[id], S.own[id]); this.fx.pulse(tilePose(id), PLAYER_COLORS[S.own[id].o]); } await this.wait(.3); }
+  async mortgage(id, m, S) { // Besitzkarte wendet sich
+    const D = this.deeds[id]?.m; S.own[id].m = m; if (!D) return; this.look('home', 3.6); play(m ? 'mortgage' : 'redeem'); const y = D.position.y; let done = false; D.rotation.order = 'YXZ';
+    await this.tween(.75, k => { D.position.y = y + Math.sin(k * Math.PI) * 2.2; D.rotation.z = k < .5 ? k * Math.PI : (k - 1) * Math.PI; if (k >= .5 && !done) { done = true; D.material = this.#deedMats(id, m); } }); D.rotation.z = 0;
+  }
+  async build(id, h, S) {
+    const p = tilePose(id); this.look('tile', 5, false, id); play('build'); await this.wait(.45); S.own[id].h = h; this.#property(TILES[id], S.own[id]); const last = this.built[id].H.at(-1), hq = h === 5;
+    await this.tween(.4, k => { last.position.y = (1 - k) * 5; last.rotation.y = (1 - k) * 3; }, k => k * k); const at = last.getWorldPosition(V()); play(hq ? 'hotel' : 'thud'); this.fx.burst(at, { color: '#cfc4ae', dust: true, n: hq ? 60 : 34, speed: 2.6, up: 1.2, size: .55 }); this.fx.pulse(p, hq ? '#ff5b5b' : '#7be06a', hq ? 3 : 2); if (hq) this.fx.confetti({ at, n: 90, burst: true });
+    await this.tween(.3, k => { last.scale.y = 1 - Math.sin(k * Math.PI) * .35; }); await this.wait(.25);
+  }
+  async sell(id, h, S) { const last = this.built[id]?.H.at(-1); this.look('tile', 5, false, id); await this.wait(.35); play('sell'); if (last) { this.fx.burst(last.getWorldPosition(V()), { color: '#b9ab92', dust: true, n: 40, speed: 2.4, up: 1.6, size: .6 }); await this.tween(.5, k => { last.position.x += Math.sin(k * 50) * .02; last.scale.y = Math.max(.01, 1 - k); }); } S.own[id].h = h; this.#property(TILES[id], S.own[id]); await this.wait(.25); }
+  async bankrupt(i, S) { const m = this.tokens[i]; this.look('tile', 3.4, false, m.userData.pos); await this.wait(.5); play('bankrupt'); const D = Object.entries(this.deeds).filter(([id]) => S.own[id]?.o === i).map(([, d]) => d.m); await this.tween(1.1, k => { m.rotation.z = k * 1.5; m.position.y = TH + .15 * k; D.forEach(d => d.scale.setScalar(Math.max(.01, this.seat(i).scale * (1 - k)))); }, bounce); this.fx.burst(m.position.clone(), { color: '#77726a', dust: true, n: 50, size: .8 }); await this.tween(.5, k => m.scale.setScalar(Math.max(.01, 1.05 * (1 - k)))); m.visible = false; m.rotation.z = 0; m.scale.setScalar(1.05); }
+  async win(i, name) { const m = this.tokens[i], y = TH; this.look('orbit', 2.4); play('win'); this.fx.confetti({ n: 420, area: 8 }); this.tween(3.6, k => { m.position.y = y + Math.abs(Math.sin(k * Math.PI * 6)) * 1.6; m.rotation.y += .06; if (k === 1) m.position.y = y; }, lin); await this.fx.banner('Mazel Tov!', 2.6, `${name} gewinnt`); this.fx.confetti({ gold: true, n: 260, area: 8 }); }
+
+  // ---------- Globale Ereignisse ----------
+  async shabbat() { this.look('orbit', 1.8); const yaw = this.seat(this.home ?? this.active).yaw; await this.fx.cityUp(yaw); await this.fx.light(yaw); this.fx.night = true; play('shabbat'); await this.fx.banner('Shabbat Rest', 4.2, 'Shabbat Shalom'); await this.fx.cityDown(); }
+  async shabbatEnd() { play('shabbatend'); this.fx.night = false; await this.wait(1.1); }
+  async shalom(i, o, id) { play('shalom'); const at = this.tokens[i].position; this.fx.pulse(tilePose(id), '#ffc368', 2.8, 1.3); this.fx.burst(at.clone().setY(TH + 1), { n: 44, speed: 1.4, up: 3.4, life: 1.5 }); await this.wait(.3); }
+  async mitzvah() {
+    this.look('orbit', 1.8); await this.fx.cityUp(0); play('mazel'); this.fx.confetti({ n: 420 }); const show = this.fx.banner('Mazel Tov!', 3.2, 'Bar Mitzvah Season'); await this.wait(.8); this.fx.arcs(this.tokens.filter(t => t.visible).map(t => t.position), 3); await this.wait(1.2); this.fx.confetti({ n: 200 }); await show; await this.fx.cityDown();
+  }
+  async luck(who) { this.look('home', 3.6); play('luck'); for (const i of who) { const m = this.tokens[i]; this.fx.burst(m.position.clone().setY(TH + .8), { color: PLAYER_COLORS[i], n: 30 }); this.tween(.6, k => { m.position.y = TH + Math.sin(k * Math.PI) * .9; }); } await this.wait(.8); }
+  async brit(i) {
+    const m = this.tokens[i]; this.look('tile', 3.4, false, m.userData.pos); await this.wait(.7); const away = await this.fx.scissors(m, tilePose(m.userData.pos).rot); play('mazel'); this.fx.confetti({ at: m.position.clone().setY(TH + 1.6), n: 190, gold: true, burst: true }); this.fx.aura(m, true); away(); await this.fx.banner('Mazel Tov!', 2.2, 'Surprise Brit Mila');
   }
 
   // ---------- Ereigniskarten ----------
@@ -201,35 +255,39 @@ export class World {
     const front = new THREE.Mesh(new THREE.PlaneGeometry(1, .692), basic(texture(cardFront(deck, CARDS[deck][i]), 8))), back = new THREE.Mesh(new THREE.PlaneGeometry(1, .692).rotateY(Math.PI), basic(D.back)); front.renderOrder = back.renderOrder = 10; g.add(front, back); cam.add(g);
     cam.updateMatrixWorld(); const start = cam.worldToLocal(D.m.position.clone().setY(1)), z = -4, h = -2 * z * this.tan, size = Math.min(h * cam.aspect * .94, h * .62 / .692);
     play('card'); const free = this.controls.enabled; this.controls.enabled = false;
-    await this.tween(.8, k => { g.position.lerpVectors(start, V(0, h * .04, z), k); g.scale.setScalar(THREE.MathUtils.lerp(.4, size, k)); g.rotation.set((1 - k) * -1, Math.PI * (1 - k), 0); });
-    let timer; await new Promise(r => { this.cardDone = r; this.onCard?.(true); timer = setTimeout(r, auto); }); clearTimeout(timer); this.cardDone = null; this.onCard?.(false);
+    play('reveal'); await this.tween(.8, k => { g.position.lerpVectors(start, V(0, h * .04, z), k); g.scale.setScalar(THREE.MathUtils.lerp(.4, size, k)); g.rotation.set((1 - k) * -1, Math.PI * (1 - k), 0); });
+    { const [k, v] = CARDS[deck][i].fx; play((k === 'cash' ? v > 0 : ['imm', 'fromEach', 'brit', 'goto', 'near'].includes(k)) ? 'good' : 'bad'); }
+    let timer; await new Promise(r => { this.cardDone = r; this.onCard?.(true); timer = setTimeout(r, auto); }); clearTimeout(timer); this.cardDone = null; this.onCard?.(false); play('card');
     await this.tween(.45, k => { g.position.lerpVectors(V(0, h * .04, z), start, k); g.scale.setScalar(THREE.MathUtils.lerp(size, .4, k)); g.rotation.set(-k, Math.PI * k, 0); }); cam.remove(g); this.controls.enabled = free;
     g.children.forEach(m => { m.geometry.dispose(); if (m !== back) m.material.map.dispose(); m.material.dispose(); });
   }
   async flip(slot) {
-    if (slot === this.slot) return; this.slot = slot; const m = this.tiles[SLOT];
+    if (slot === this.slot) return; this.slot = slot; const m = this.tiles[SLOT]; play('flip');
     await this.tween(.3, k => { m.position.y = TH + k * 1.1; m.rotation.order = 'YXZ'; m.rotation.x = k * Math.PI / 2; }); m.material.map = this.slotTex[slot]; await this.tween(.3, k => { m.position.y = TH + (1 - k) * 1.1; m.rotation.x = -(1 - k) * Math.PI / 2; }); m.rotation.x = 0;
   }
 
   // ---------- Endzustand übernehmen (Quelle der Wahrheit) ----------
   sync(S) {
-    this.active = S.cur; const sig = S.players.map(p => p.tok).join();
+    this.active = S.cur; this.fx.night = !!S.shabbat; this.fx.cage.visible = S.players.some(p => p.held && !p.out); this.pot(S.jackpot || 0); const sig = S.players.map(p => p.tok).join();
     if (this.sig !== sig) {
       this.sig = sig; this.count = S.players.length; this.tokens.forEach(t => this.scene.remove(t)); this.piles.forEach(p => this.scene.remove(p.g));
       this.tokens = S.players.map(p => { const t = tokenMesh(p.tok); t.traverse(o => { if (o.isMesh) o.material.envMap = this.scene.environment; }); this.scene.add(t); return t; }); this.piles = S.players.map(() => { const g = new THREE.Group(); this.scene.add(g); return { g }; });
     }
-    S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.y = tilePose(p.pos).rot; this.money(i, p.out ? 0 : p.cash); });
+    S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.set(0, tilePose(p.pos).rot, 0); t.scale.setScalar(1.05); this.fx.aura(t, p.aura); this.money(i, p.out ? 0 : p.cash); });
     if (S.slot !== this.slot) { this.slot = S.slot; this.tiles[SLOT].material.map = this.slotTex[S.slot]; }
     for (const t of TILES) {
       const o = S.own[t.id], D = this.deeds[t.id];
       if (!o) { if (D) { this.scene.remove(D.m); delete this.deeds[t.id]; } } else { const m = D?.m ?? this.#mesh(this.deedGeo, this.#deedMats(t.id, o.m), 0, 0, 0), s = this.seat(o.o); m.userData.tile = t.id; m.material = this.#deedMats(t.id, o.m); m.position.copy(this.#deedAt(S, t.id)); m.rotation.set(0, s.yaw, 0); m.scale.setScalar(s.scale); this.deeds[t.id] = { m }; }
-      const key = o ? `${o.o}|${o.h}` : '', cur = this.built[t.id]; if ((cur?.key ?? '') === key) continue;
-      if (cur) { this.scene.remove(cur.g); delete this.built[t.id]; } if (!o) continue;
-      const g = new THREE.Group(), p = tilePose(t.id); g.position.set(p.x, TH, p.z); g.rotation.y = p.rot;
-      const tab = new THREE.Mesh(new THREE.BoxGeometry(TW - .06, .03, .72), this.tab[o.o]); tab.position.set(0, TABLE_Y - TH + .02, TD / 2 + RIM + .4); tab.receiveShadow = true; g.add(tab); // Besitzermarke am Brettrand
-      const H = []; const put = (geo, mat, x) => { const h = new THREE.Mesh(geo, mat); h.position.set(x, 0, -1.18); h.castShadow = true; g.add(h); H.push(h); }; if (o.h === 5) put(this.hotelGeo, this.red, 0); else for (let i = 0; i < o.h; i++) put(this.houseGeo, this.green, (i - (o.h - 1) / 2) * .41);
-      if (o.h > (cur?.h ?? 0)) { const last = H.at(-1); this.tween(.5, k => { last.position.y = (1 - k) * 3; }, k => 1 - (1 - k) ** 2 * Math.abs(Math.cos(k * 7))); }
-      this.scene.add(g); this.built[t.id] = { g, key, h: o.h };
+      this.#property(t, o);
     }
+  }
+  // Besitzermarke und Gebäude eines Felds
+  #property(t, o) {
+    const key = o ? `${o.o}|${o.h}` : '', cur = this.built[t.id]; if ((cur?.key ?? '') === key) return;
+    if (cur) { this.scene.remove(cur.g); delete this.built[t.id]; } if (!o) return;
+    const g = new THREE.Group(), p = tilePose(t.id); g.position.set(p.x, TH, p.z); g.rotation.y = p.rot;
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(TW - .06, .03, .72), this.tab[o.o]); tab.position.set(0, TABLE_Y - TH + .02, TD / 2 + RIM + .4); tab.receiveShadow = true; g.add(tab); // Besitzermarke am Brettrand
+    const H = []; const put = (geo, mat, x) => { const h = new THREE.Mesh(geo, mat); h.position.set(x, 0, -1.18); h.castShadow = true; g.add(h); H.push(h); }; if (o.h === 5) put(this.hotelGeo, this.red, 0); else for (let i = 0; i < o.h; i++) put(this.houseGeo, this.green, (i - (o.h - 1) / 2) * .41);
+    this.scene.add(g); this.built[t.id] = { g, key, H };
   }
 }

@@ -166,10 +166,11 @@ export const deedBack = id => canvas(600, 1000, (g, W, H) => { // Rückseite: ve
 
 // ---------- Ereigniskarten ----------
 const DECK_COLOR = { chest: ['#8fd3f2', '#c9ecfb'], chance: ['#f4a024', '#fbc46b'] };
-export const cardFront = (deck, { x: text, fx }) => canvas(1200, 830, (g, W, H) => {
+export const cardFront = (deck, { x: text, fx, art }) => canvas(1200, 830, (g, W, H) => {
   g.fillStyle = '#eceaf3'; g.fillRect(0, 0, W, H); g.strokeStyle = INK; g.lineWidth = 5; g.strokeRect(38, 42, W - 76, H - 84);
   g.fillStyle = INK; fit(g, DECKS[deck].name.toUpperCase(), W / 2, 116, W - 160, 90, 66, { weight: 600 });
   fit(g, text, 430, 370, 640, 330, 50, { line: 1.25 }); fit(g, fxText(fx).toUpperCase(), 430, 640, 660, 130, 48, { weight: 600 });
+  if (art === 'scissors') { g.save(); g.translate(945, 440); goldScissors(g); g.restore(); } else {
   // Agent in Trenchcoat
   g.save(); g.translate(945, 450); g.lineJoin = 'round'; g.lineWidth = 6; g.strokeStyle = INK;
   const coat = g.createLinearGradient(-130, 0, 130, 0); coat.addColorStop(0, '#8d9096'); coat.addColorStop(1, '#4c4f57'); g.fillStyle = coat; g.beginPath(); g.moveTo(-62, -60); g.quadraticCurveTo(-128, -20, -116, 240); g.lineTo(116, 240); g.quadraticCurveTo(128, -20, 62, -60); g.closePath(); g.fill(); g.stroke();
@@ -177,7 +178,20 @@ export const cardFront = (deck, { x: text, fx }) => canvas(1200, 830, (g, W, H) 
   g.fillStyle = '#d9d6dc'; g.beginPath(); g.ellipse(0, -124, 54, 64, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = INK; for (const x of [-25, 25]) { g.beginPath(); g.ellipse(x, -128, 24, 15, 0, 0, 7); g.fill(); } g.fillRect(-20, -134, 40, 6); g.lineWidth = 5; g.beginPath(); g.moveTo(-16, -84); g.quadraticCurveTo(4, -78, 20, -90); g.stroke();
   g.fillStyle = '#33353b'; g.beginPath(); g.ellipse(0, -164, 112, 22, -.05, 0, 7); g.fill(); g.beginPath(); g.moveTo(-62, -168); g.lineTo(-50, -236); g.quadraticCurveTo(0, -212, 48, -240); g.lineTo(62, -172); g.closePath(); g.fill(); g.fillStyle = '#9a9da4'; g.fillRect(-60, -186, 121, 14);
   g.lineWidth = 6; g.fillStyle = '#5c5f68'; g.fillRect(-122, 92, 244, 22); g.fillStyle = '#d9d6dc'; g.fillRect(-18, 88, 36, 30); g.strokeRect(-18, 88, 36, 30); g.restore();
+  }
   g.fillStyle = INK; g.font = `400 22px ${FONT}`; const m = 'MOSSADOPOLY · NACH DEM LESEN AUFESSEN', mw = g.measureText(m).width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - mw / 2 - 14, H - 56, mw + 28, 28); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(m, W / 2, H - 41);
+});
+function goldScissors(g) {
+  const c = g.createLinearGradient(-120, -200, 120, 200); c.addColorStop(0, '#ffe9a6'); c.addColorStop(.5, '#e0a52b'); c.addColorStop(1, '#a86f12'); g.strokeStyle = INK; g.fillStyle = c; g.lineWidth = 5; g.lineJoin = 'round';
+  for (const s of [-1, 1]) { g.save(); g.rotate(s * .32); poly(g, [[0, 30], [s * 24, 0], [s * 17, -110], [-s * 4, -230], [-s * 7, -80]]); g.fill(); g.stroke(); poly(g, [[-s * 10, 10], [s * 10, 20], [-s * 26, 120], [-s * 46, 112]]); g.fill(); g.stroke(); g.lineWidth = 34; g.beginPath(); g.arc(-s * 52, 168, 46, 0, 7); g.stroke(); g.strokeStyle = c; g.lineWidth = 24; g.stroke(); g.strokeStyle = INK; g.lineWidth = 5; g.restore(); }
+  g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#e0a52b'; for (const [x, y, r] of [[-140, -150, 20], [140, -120, 26], [150, 60, 15], [-155, 30, 17]]) { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? r * .32 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); }
+}
+// Rotes Stoffbanner mit Goldrand für große Momente
+export const bannerCanvas = (text, sub) => canvas(1600, 480, (g, W, H) => {
+  const tail = (x, d) => { g.fillStyle = '#7d0a17'; poly(g, [[x, 130], [x + d * 190, 130], [x + d * 130, 270], [x + d * 190, 410], [x, 410]]); g.fill(); }; tail(200, -1); tail(W - 200, 1);
+  const c = g.createLinearGradient(0, 60, 0, 370); c.addColorStop(0, '#ef3a47'); c.addColorStop(1, '#b20f20'); g.fillStyle = c; g.fillRect(120, 60, W - 240, 310); g.strokeStyle = '#ffd766'; g.lineWidth = 12; g.strokeRect(140, 80, W - 280, 270);
+  g.shadowColor = 'rgba(40,0,5,.8)'; g.shadowOffsetY = 8; g.shadowBlur = 4; g.fillStyle = '#fff3c9'; fit(g, text.toUpperCase(), W / 2, sub ? 185 : 218, W - 340, sub ? 170 : 230, 190, { weight: 600 }); if (sub) { g.fillStyle = '#ffd766'; fit(g, sub, W / 2, 305, W - 340, 70, 56, { weight: 600 }); }
 });
 export const cardBack = deck => canvas(1200, 830, (g, W, H) => {
   const [a, b] = DECK_COLOR[deck]; g.fillStyle = '#fbf9f4'; g.fillRect(0, 0, W, H); const s = g.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 640); s.addColorStop(0, b); s.addColorStop(1, a); g.fillStyle = s; g.fillRect(56, 56, W - 112, H - 112);
