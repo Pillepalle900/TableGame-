@@ -11,7 +11,7 @@ export const GROUP_NAMES = {
   red: 'Rot', yellow: 'Gelb', green: 'Grün', darkblue: 'Dunkelblau',
 };
 export const PLAYER_COLORS = ['#f0403c', '#6670c8', '#2f9e62', '#e08a1e', '#a452b8', '#1f98a8'];
-export const TOKENS = ['Donald', 'Netanyahu', 'The Agent', 'The Tycoon', 'Rabbi Teichtal', 'Lindner', 'Musk', 'The General']; // Reihenfolge wie in js/figures.js
+export const TOKENS = ['Donald', 'Netanyahu', 'The Agent', 'The Tycoon', 'Rabbi Teichtal', 'Lindner', 'Musk', 'The General', 'Kim Jong Un', 'Epstein']; // Reihenfolge wie in js/figures.js
 
 // Pfandwert ist der halbe Grundwert, erst danach wird umgerechnet
 const deed = price => ({ price: M(price), mort: M(price / 2) });

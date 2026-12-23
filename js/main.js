@@ -230,7 +230,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') soundBox(fal
 $('b-top').onclick = () => { if (busy) return; topView = !topView; sfx.play('view'); world.look(topView ? 'top' : 'home'); };
 
 // ---------- Startbildschirm ----------
-let slot = 0, toks = [0, 1, 2, 3, 4, 5], lobbySeats = [], myTok = Math.min(7, Math.max(0, +(store.get('tok') ?? 0) || 0));
+let slot = 0, toks = [0, 1, 2, 3, 4, 5], lobbySeats = [], myTok = Math.min(TOKENS.length - 1, Math.max(0, +(store.get('tok') ?? 0) || 0));
 const defaults = ['Anna', 'Ben', 'Clara', 'David', 'Ella', 'Finn'], local = () => !$('lobby-main').hidden;
 const fail = m => { sfx.play('error'); $('lobby-err').textContent = m; $('lobby-err').hidden = false; $('lobby-main').hidden = false; $('lobby-room').hidden = true; link?.close(); link = null; mode = null; busyLobby(false); picker(); };
 const busyLobby = on => { $('b-host').disabled = on; $('f-online').querySelector('.btn:not(#b-host)').disabled = on; $('b-host').textContent = on ? 'Verbinde …' : 'Raum erstellen'; };
