@@ -8,7 +8,7 @@ test('Jedes Spielereignis hat eine Animation', () => {
   for (const t of all(src('rules'), /ev\.push\(\{ t: '(\w+)'/g)) assert.ok(handled.has(t), t);
 });
 test('Jeder abgespielte Klang existiert und jeder Klang wird benutzt', () => {
-  const code = ['main', 'world', 'effects'].map(src).join(''), used = all(code, /'(\w+)'/g);
-  for (const n of all(code, /(?:play|notice)\('(\w+)'/g)) assert.ok(FX[n], n);
+  const code = ['main', 'world', 'effects', 'cast', 'scenes'].map(src).join(''), used = all(code, /'(\w+)'/g);
+  for (const n of all(code, /(?:play|notice|sound\?\.)\('(\w+)'/g)) assert.ok(FX[n], n);
   for (const n of Object.keys(FX)) assert.ok(used.has(n), `unbenutzt: ${n}`);
 });

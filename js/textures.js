@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TILES, COLORS, DECKS, fxText, GO_CASH, STATION_RENT } from './data.js';
 export const FONT = 'Jost, "Century Gothic", "Futura", sans-serif';
-export const INK = '#15181a', MINT = '#c3e0d0';
+export const INK = '#15181a', BOARD = '#E6EEF2';
 
 export function canvas(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -38,7 +38,7 @@ const ICON = {
     g.beginPath(); g.moveTo(-92, 34); g.lineTo(-92, -40); g.lineTo(34, -40); g.quadraticCurveTo(88, -34, 94, 34); g.closePath(); g.fill();
     g.fillRect(-60, -58, 74, 12); g.fillRect(-26, -74, 8, 18); g.fillRect(-100, 62, 200, 8);
     for (const x of [-66, -30, 26, 62]) { g.beginPath(); g.arc(x, 44, 15, 0, 7); g.fill(); }
-    g.fillStyle = MINT; for (const x of [-80, -48, -16]) g.fillRect(x, -24, 24, 22); poly(g, [[22, -24], [36, -24], [60, -2], [22, -2]]); g.fill(); g.fillRect(-92, 12, 184, 5);
+    g.fillStyle = BOARD; for (const x of [-80, -48, -16]) g.fillRect(x, -24, 24, 22); poly(g, [[22, -24], [36, -24], [60, -2], [22, -2]]); g.fill(); g.fillRect(-92, 12, 184, 5);
   },
   power(g) { // Glühbirne
     g.lineWidth = 7; g.fillStyle = '#ffe93b'; g.beginPath(); g.arc(0, -22, 48, 2.35, .79); g.quadraticCurveTo(24, 26, 20, 42); g.lineTo(-20, 42); g.quadraticCurveTo(-24, 26, -34, 12); g.closePath(); g.fill(); g.stroke();
@@ -74,7 +74,7 @@ const CHANCE = { 7: '#c92a92', 22: '#22b4e6', 36: '#f08030' };
 // ---------- Felder ----------
 export function tileCanvas(t) {
   return canvas(350, 600, (g, W, H) => {
-    g.fillStyle = MINT; g.fillRect(0, 0, W, H); g.fillStyle = INK;
+    g.fillStyle = BOARD; g.fillRect(0, 0, W, H); g.fillStyle = INK;
     if (t.type === 'street') {
       g.fillStyle = COLORS[t.color]; g.fillRect(0, 0, W, 130); g.fillStyle = INK; g.fillRect(0, 127, W, 6);
       fit(g, t.name.toUpperCase(), W / 2, 160, W - 26, 190, 50, { top: true });
@@ -84,17 +84,17 @@ export function tileCanvas(t) {
       const ic = { station: 'train', utility: t.icon, chest: 'chest', chance: 'chance', tax: 'gem', slot: t.name === 'War Damage' ? 'dome' : 'tax' }[t.type];
       icon(g, ic, W / 2, 372, t.type === 'chance' ? 1.25 : 1.4, CHANCE[t.id]);
     }
-    g.fillStyle = INK; const price = t.price ? `${t.price}M` : t.amount ? `ZAHLE ${t.amount}M` : '';
+    g.fillStyle = INK; const price = t.price ? `${t.price}$` : t.amount ? `ZAHLE ${t.amount}$` : '';
     if (price) fit(g, price, W / 2, H - 56, W - 30, 60, 48);
     g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(0, 0, W, H); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, H - 14); g.lineTo(W, H - 14); g.stroke();
   });
 }
 export function cornerCanvas(t) {
   return canvas(640, 640, (g, W) => {
-    g.fillStyle = MINT; g.fillRect(0, 0, W, W); g.fillStyle = INK; g.lineJoin = 'round';
+    g.fillStyle = BOARD; g.fillRect(0, 0, W, W); g.fillStyle = INK; g.lineJoin = 'round';
     const tilt = f => { g.save(); g.translate(W / 2, W / 2); g.rotate(-Math.PI / 4); f(); g.restore(); };
     if (t.type === 'go') {
-      tilt(() => { fit(g, `BEGIN THE OPERATION +${GO_CASH}M`, 0, -178, 380, 110, 46); g.font = `600 250px ${FONT}`; g.fillText('GO', 0, 10); });
+      tilt(() => { fit(g, `BEGIN THE OPERATION +${GO_CASH}$`, 0, -178, 380, 110, 46); g.font = `600 250px ${FONT}`; g.fillText('GO', 0, 10); });
       g.fillStyle = '#d8202f'; g.strokeStyle = INK; g.lineWidth = 6; poly(g, [[44, 562], [136, 510], [136, 545], [560, 545], [592, 520], [592, 604], [560, 579], [136, 579], [136, 614]]); g.fill(); g.stroke();
     } else if (t.type === 'jail') {
       g.fillStyle = '#e8842a'; g.fillRect(190, 0, 450, 450); g.strokeStyle = INK; g.lineWidth = 7; g.strokeRect(190, 0, 450, 450);
@@ -119,21 +119,14 @@ export function cornerCanvas(t) {
     g.strokeStyle = INK; g.lineWidth = 6; g.strokeRect(0, 0, W, W);
   });
 }
-// Brettmitte: Skyline von Tel Aviv und Logo-Banner, diagonal wie auf dem Original-Brett
+// Brettmitte: Logo diagonal wie auf dem Original-Brett. Das Bild wird vor dem Aufbau der Welt geladen
+let logo = null;
+export async function loadLogo() { const i = new Image(); i.src = 'img/logo.webp'; try { await i.decode(); logo = i; } catch { /* Brett bleibt ohne Logo spielbar */ } }
 export const innerCanvas = () => canvas(2048, 2048, (g, W) => {
-  g.fillStyle = MINT; g.fillRect(0, 0, W, W); g.strokeStyle = INK; g.lineWidth = 7; g.strokeRect(0, 0, W, W);
+  g.fillStyle = BOARD; g.fillRect(0, 0, W, W); g.strokeStyle = INK; g.lineWidth = 7; g.strokeRect(0, 0, W, W);
   g.save(); g.translate(W / 2, W / 2); g.rotate(-Math.PI / 4);
-  const q = rngOf(77), base = -120; g.fillStyle = '#7fc4a0';
-  for (let x = -560; x < 560; x += 44) { const h = 50 + q() * 130 * (1 - Math.abs(x) / 640); g.fillRect(x, base - h, 40, h); }
-  g.fillStyle = '#2f8d63'; // Azrieli-Trio, Moshe-Aviv-Turm, Palmen
-  g.fillRect(-120, base - 290, 74, 290); poly(g, [[-20, base], [-20, base - 262], [30, base - 280], [70, base - 262], [70, base]]); g.fill(); g.beginPath(); g.roundRect(96, base - 310, 72, 310, 30); g.fill(); g.fillRect(270, base - 330, 60, 330); g.fillRect(297, base - 380, 6, 50); g.fillRect(-300, base - 200, 80, 200);
-  g.fillStyle = MINT; for (const [x, w, h] of [[-120, 74, 290], [-20, 90, 250], [96, 72, 270], [270, 60, 320], [-300, 80, 190]]) for (let y = 14; y < h - 14; y += 22) for (let i = 0; i < 4; i++) g.fillRect(x + 9 + i * (w - 14) / 4, base - y - 8, (w - 14) / 4 - 6, 9);
-  g.strokeStyle = g.fillStyle = '#1f6b49'; for (const [x, h] of [[-440, 170], [-390, 130], [430, 150], [480, 190]]) { g.lineWidth = 9; g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x + 10, base - h / 2, x, base - h); g.stroke(); g.lineWidth = 8; for (let k = 0; k < 7; k++) { const a = Math.PI * (1 + k / 6); g.beginPath(); g.moveTo(x, base - h); g.quadraticCurveTo(x + Math.cos(a) * 34, base - h + Math.sin(a) * 34 - 10, x + Math.cos(a) * 58, base - h + Math.sin(a) * 30 + 22); g.stroke(); } }
-  const w = 1330, h = 236; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 18; g.shadowOffsetY = 10; g.fillStyle = INK; g.fillRect(-w / 2 - 9, -h / 2 - 9, w + 18, h + 18); g.shadowColor = 'transparent';
-  g.fillStyle = '#fff'; g.fillRect(-w / 2, -h / 2, w, h); const red = g.createLinearGradient(0, -h / 2, 0, h / 2); red.addColorStop(0, '#ea3340'); red.addColorStop(1, '#b80f20'); g.fillStyle = red; g.fillRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20);
-  let s = 220; do g.font = `600 ${s -= 2}px ${FONT}`; while (g.measureText('OPERATION TEL AVIV').width > w - 110); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  g.fillStyle = g.strokeStyle = INK; g.lineWidth = 16; g.strokeText('OPERATION TEL AVIV', 5, 15); g.fillStyle = '#fff'; g.fillText('OPERATION TEL AVIV', 0, 8);
-  g.fillStyle = INK; fit(g, '✦  Das geheime Spiel um die Straßen von Tel Aviv  ✦', 0, 172, 1200, 70, 46); g.restore();
+  if (logo) { const w = 1220, h = w * logo.height / logo.width; g.imageSmoothingQuality = 'high'; g.drawImage(logo, -w / 2 - 50, -h / 2 - 30, w, h); }
+  g.fillStyle = INK; fit(g, '✦  Das geheime Spiel um die Straßen von Tel Aviv  ✦', -50, 200, 1100, 70, 44); g.restore();
   // gepunktete Ablageflächen der drei Stapel
   g.setLineDash([2, 13]); g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = INK;
   for (const [x, y] of [[.2, .2], [.8, .8], [.8, .2]]) { g.save(); g.translate(x * W, y * W); g.rotate(-Math.PI / 4); y < .5 && x > .5 ? g.strokeRect(-220, -142, 440, 284) : g.strokeRect(-228, -162, 456, 324); g.restore(); }
@@ -147,21 +140,21 @@ export const deedCanvas = (id, now = -1) => canvas(600, 1000, (g, W, H) => {
   if (t.type === 'street') {
     g.fillStyle = COLORS[t.color]; g.fillRect(46, 46, W - 92, 210); g.lineWidth = 4; g.strokeRect(46, 46, W - 92, 210);
     g.fillStyle = ['brown', 'darkblue', 'green', 'pink', 'red'].includes(t.color) ? '#fff' : INK; fit(g, 'BESITZKARTE', W / 2, 86, 400, 40, 30); fit(g, t.name.toUpperCase(), W / 2, 170, W - 130, 120, 50, { weight: 600 });
-    rows.push(['Miete', `${t.rents[0]}M`], ['Miete mit Farbgruppe', `${t.rents[0] * 2}M`], ...[1, 2, 3, 4].map(h => ['Miete mit', `${t.rents[h]}M`, h]), ['Miete mit', `${t.rents[5]}M`, 5]); y = 312;
+    rows.push(['Miete', `${t.rents[0]}$`], ['Miete mit Farbgruppe', `${t.rents[0] * 2}$`], ...[1, 2, 3, 4].map(h => ['Miete mit', `${t.rents[h]}$`, h]), ['Miete mit', `${t.rents[5]}$`, 5]); y = 312;
   } else {
     icon(g, t.type === 'station' ? 'train' : t.icon, W / 2, 190, 1.35); g.fillStyle = INK; fit(g, t.name.toUpperCase(), W / 2, 408, W - 110, 130, 50, { weight: 600 });
-    if (t.type === 'station') rows.push(...STATION_RENT.map((r, i) => [i ? `mit ${i + 1} Stationen` : 'Miete', `${r}M`])); else rows.push(['Miete mit 1 Werk', '4 × Wurf'], ['Miete mit 2 Werken', '10 × Wurf']); y = 540;
+    if (t.type === 'station') rows.push(...STATION_RENT.map((r, i) => [i ? `mit ${i + 1} Stationen` : 'Miete', `${r}$`])); else rows.push(['Miete mit 1 Werk', '4 × Wurf'], ['Miete mit 2 Werken', '10 × Wurf']); y = 540;
   }
   g.textBaseline = 'middle';
   rows.forEach(([a, b, h], i) => { if (i === now) { g.fillStyle = '#ffe07a'; g.fillRect(40, y - 30, W - 80, 60); } g.fillStyle = INK; g.font = `400 36px ${FONT}`; g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); if (h) houseIcon(g, 246, y, h === 5 ? '#d8202f' : '#3faa35', h < 5 ? h : ''); y += 62; });
   g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(56, y - 8); g.lineTo(W - 56, y - 8); g.stroke(); y += 34;
-  const foot = t.type === 'street' ? [['Bunker kosten', `je ${t.cost}M`], ['Command HQ kostet', `${t.cost}M`]] : []; foot.push(['Pfandwert', `${t.mort}M`]);
+  const foot = t.type === 'street' ? [['Bunker kosten', `je ${t.cost}$`], ['Command HQ kostet', `${t.cost}$`]] : []; foot.push(['Pfandwert', `${t.mort}$`]);
   g.fillStyle = INK; g.font = `400 36px ${FONT}`; for (const [a, b] of foot) { g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); y += 54; }
   g.font = `400 20px ${FONT}`; g.textAlign = 'center'; const m = g.measureText('OPERATION TEL AVIV').width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - m / 2 - 12, H - 40, m + 24, 24); g.fillStyle = INK; g.fillText('OPERATION TEL AVIV', W / 2, H - 28);
 });
 export const deedBack = id => canvas(600, 1000, (g, W, H) => { // Rückseite: verpfändet
   g.fillStyle = '#eceaf3'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = '#b3202c'; g.lineWidth = 5; g.strokeRect(28, 28, W - 56, H - 56);
-  fit(g, TILES[id].name.toUpperCase(), W / 2, 250, W - 120, 200, 60, { weight: 600 }); fit(g, 'VERPFÄNDET', W / 2, 520, W - 120, 100, 76, { weight: 600 }); fit(g, `für ${TILES[id].mort}M`, W / 2, 640, W - 120, 80, 54);
+  fit(g, TILES[id].name.toUpperCase(), W / 2, 250, W - 120, 200, 60, { weight: 600 }); fit(g, 'VERPFÄNDET', W / 2, 520, W - 120, 100, 76, { weight: 600 }); fit(g, `für ${TILES[id].mort}$`, W / 2, 640, W - 120, 80, 54);
 });
 
 // ---------- Ereigniskarten ----------
@@ -208,7 +201,7 @@ export const noteCanvas = i => canvas(256, 540, (g, W, H) => { // hochkant, Zahl
   g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; for (let y = -90; y < 95; y += 7) { g.beginPath(); for (let x = -236; x <= 236; x += 12) g.lineTo(x, y + Math.sin(x * .05 + y * .06) * 5); g.stroke(); }
   g.fillStyle = NOTE_COLOR[i]; g.beginPath(); g.ellipse(0, 0, 112, 82, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(40,44,48,.8)'; g.lineWidth = 3; g.stroke();
   g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 112px Georgia, "Liberation Serif", serif`; g.fillText(NOTES[i], 0, 6, 190);
-  for (const [x, y] of [[-178, -58], [178, -58], [-178, 58], [178, 58]]) { g.fillStyle = NOTE_COLOR[i]; g.fillRect(x - 36, y - 22, 72, 44); g.fillStyle = INK; g.font = `600 36px Georgia, "Liberation Serif", serif`; g.fillText(x * y > 0 ? NOTES[i] : 'M', x, y + 2, 66); }
+  for (const [x, y] of [[-178, -58], [178, -58], [-178, 58], [178, 58]]) { g.fillStyle = NOTE_COLOR[i]; g.fillRect(x - 36, y - 22, 72, 44); g.fillStyle = INK; g.font = `600 36px Georgia, "Liberation Serif", serif`; g.fillText(x * y > 0 ? NOTES[i] : '$', x, y + 2, 66); }
   g.restore();
 });
 

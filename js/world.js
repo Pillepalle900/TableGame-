@@ -11,11 +11,12 @@ import { Cast } from './cast.js';
 import { play } from './audio.js';
 import { Effects } from './effects.js';
 import { Wall, Handset } from './gadgets.js';
+import { Scenes } from './scenes.js';
 import * as MK from './market.js';
 
 const SIDE = Math.PI / 2; // Startmenü: Blick von der Seite, die ersten beiden Figuren sitzen links und rechts vom Menü
 const TW = 1.75, TD = 3, HALF = TW * 4.5 + TD, MID = HALF - TD / 2, INNER = HALF - TD, TH = .14, RIM = .34, DIE = .82;
-const pick = l => l[Math.floor(Math.random() * l.length)], BIG = 120; // ab diesem Betrag gibt es große Gefühle
+const pick = l => l[Math.floor(Math.random() * l.length)], BIG = 120, BRUTAL = 300; // ab diesen Beträgen gibt es große und ganz große Gefühle
 const ease = k => (k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2), lin = k => k;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const bounce = k => 1 - (1 - k) ** 2 * Math.abs(Math.cos(k * 7)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,13 +51,13 @@ export class World {
     const C = this.controls = new OrbitControls(this.camera, R.domElement);
     Object.assign(C, { enableDamping: true, dampingFactor: .08, minDistance: 6, maxDistance: 80, maxPolarAngle: 1.4, screenSpacePanning: false });
     C.addEventListener('start', () => { this.goal = null; });
-    C.addEventListener('change', () => { const m = this.mode === 'wall' ? 51 : 28; C.target.x = THREE.MathUtils.clamp(C.target.x, -m, m); C.target.z = THREE.MathUtils.clamp(C.target.z, -m, m); C.target.y = THREE.MathUtils.clamp(C.target.y, 0, 14); });
+    C.addEventListener('change', () => { const far = ['wall', 'lift', 'hall', 'sky', 'follow', 'dark'].includes(this.mode), m = far ? 52 : 28; C.target.x = THREE.MathUtils.clamp(C.target.x, -m, m); C.target.z = THREE.MathUtils.clamp(C.target.z, -m, m); C.target.y = THREE.MathUtils.clamp(C.target.y, far ? -8 : 0, 14); });
 
     this.#board(); this.#dice(); this.#picking();
     this.fx = new Effects(this, { top: TH, city: this.room.userData.city, poses: TILES.map(t => tilePose(t.id)) });
     { const p = tilePose(10), o = V(.45, 0, -.42).applyAxisAngle(UP, p.rot); this.fx.cage.position.set(p.x + o.x, TH, p.z + o.z); this.fx.cage.rotation.y = p.rot; }
     this.cast = new Cast(scene, { still, tags, seat: i => { const s = this.seat(i); return { yaw: s.yaw, off: Math.sign(s.off) * 7.4 }; }, info: () => ({ active: this.mode === 'lobby' ? -1 : this.active, focus: typeof this.focus === 'function' ? this.focus() : this.focus }) });
-    this.cast.sound = up => play(up ? 'phoneUp' : 'phoneDown');
+    this.cast.sound = (n, v) => { if (this.mode !== 'lobby') play(n, v); }; this.scenes = new Scenes(this);
     new ResizeObserver(() => this.resize()).observe(el); this.resize(); this.look('lobby', 1, true);
     let last = performance.now(); R.setAnimationLoop(now => { const dt = Math.min(.05, (now - last) / 1000); last = now; this.#tick(dt); });
   }
@@ -68,15 +69,15 @@ export class World {
   #mesh(geo, mat, x, y, z, parent = this.scene) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 
   #board() {
-    const an = this.an = this.renderer.capabilities.getMaxAnisotropy(), std = (o, r = .55) => new THREE.MeshStandardMaterial({ roughness: r, ...o });
+    const an = this.an = this.renderer.capabilities.getMaxAnisotropy(), print = new THREE.Color(.875, .925, .95), std = (o, r = .55) => new THREE.MeshStandardMaterial({ roughness: r, ...o });
     this.mirror = new Mirror(TABLE_Y, matchMedia('(pointer: coarse)').matches ? 640 : 1280); this.room = buildRoom(an, this.mirror); this.scene.add(this.room);
     this.wall = new Wall(an); this.wall.root.position.set(-25, 5.4, 50.6); this.wall.root.rotation.y = Math.PI; this.scene.add(this.wall.root); this.wallAt = this.wall.root.position.clone();
     const blue = std({ color: '#1d6fd0' }), S = (HALF + RIM) * 2; this.#mesh(new THREE.BoxGeometry(S, .22, S), blue, 0, TABLE_Y + .11, 0);
-    this.#mesh(new THREE.PlaneGeometry(INNER * 2, INNER * 2).rotateX(-Math.PI / 2), std({ map: texture(innerCanvas(), an) }), 0, TH, 0).castShadow = false;
+    this.#mesh(new THREE.PlaneGeometry(INNER * 2, INNER * 2).rotateX(-Math.PI / 2), std({ map: texture(innerCanvas(), an), color: print /* gleicht das helle Raumlicht aus, damit die Brettfarbe stimmt */ }), 0, TH, 0).castShadow = false;
     const glowTex = texture((() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, 64, 128); g.filter = 'blur(7px)'; g.fillStyle = '#fff'; g.fillRect(9, 12, 46, 104); return c; })());
     this.tiles = TILES.map(t => {
       const p = tilePose(t.id), w = p.corner ? TD : TW, info = t.id === SLOT ? SLOT_FACES.doubt : t;
-      const m = this.#mesh(new THREE.PlaneGeometry(w, TD).rotateX(-Math.PI / 2), std({ map: texture(p.corner ? cornerCanvas(t) : tileCanvas(info), an), side: THREE.DoubleSide }), p.x, TH, p.z); m.rotation.y = p.rot; m.castShadow = false;
+      const m = this.#mesh(new THREE.PlaneGeometry(w, TD).rotateX(-Math.PI / 2), std({ map: texture(p.corner ? cornerCanvas(t) : tileCanvas(info), an), color: print, side: THREE.DoubleSide }), p.x, TH, p.z); m.rotation.y = p.rot; m.castShadow = false;
       const glow = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false })); glow.position.y = .012; glow.visible = false; m.add(glow); m.userData = { tile: t.id, glow }; return m;
     });
     this.slotTex = { doubt: this.tiles[SLOT].material.map, war: texture(tileCanvas(SLOT_FACES.war), an) }; this.slot = 'doubt';
@@ -105,7 +106,7 @@ export class World {
     for (const w of [...this.tweens]) { w.t += dt; const k = Math.min(1, w.t / w.dur); w.fn(w.e(k)); if (k === 1) { this.tweens.splice(this.tweens.indexOf(w), 1); w.res(); } }
     this.room.userData.tick(this.time);
     if (this.goal) {
-      const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = SIDE + Math.sin(this.time * .12) * .22; else if (this.mode === 'orbit' && !still) G.yaw += dt * .42;
+      const G = this.goal, c = this.#rig(), k = 1 - Math.exp(-dt * G.speed); if (this.mode === 'lobby') G.yaw = SIDE + Math.sin(this.time * .12) * .22; else if (this.mode === 'orbit' && !still) G.yaw += dt * .42; else if (this.mode === 'follow') Object.assign(G, this.#follow(this.arg));
       const yaw = turnTo(c.yaw, G.yaw), L = THREE.MathUtils.lerp; this.#place({ at: c.at.lerp(G.at, k), yaw: L(c.yaw, yaw, k), pitch: L(c.pitch, G.pitch, k), dist: L(c.dist, G.dist, k) });
     }
     { // Liegt das Handyfenster über dem Bild, rückt die Szene in den freien Teil
@@ -113,8 +114,10 @@ export class World {
       if (Math.abs(S[0]) + Math.abs(S[1]) > .5) this.camera.setViewOffset(w, h, S[0], S[1], w, h); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
     this.wall.tick(dt, this.time); this.phones.forEach(p => p.tick(dt, this.time));
-    if (this.controls.enabled) this.controls.update(); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera);
+    if (this.controls.enabled) this.controls.update(); const jolt = this.scenes.jolt(dt); if (jolt && !still) this.camera.position.add(jolt); this.camera.updateMatrixWorld(); this.cast.tick(dt, this.camera, this.el.clientWidth, this.el.clientHeight, this.mode !== 'lobby'); this.fx.tick(dt); this.mirror.watch(dt); this.mirror.render(this.renderer, this.scene, this.camera, this.room.userData.table); this.renderer.render(this.scene, this.camera); if (jolt && !still) this.camera.position.sub(jolt);
   }
+  // Kamera bleibt auf der anderen Tischseite und schwenkt mit der gehenden Figur mit
+  #follow(i) { const p = this.cast.list[i]?.at ?? { x: 0, z: 30 }, tall = this.camera.aspect < 1; return { at: V(p.x * .86, 2, p.z * .86), yaw: Math.atan2(-p.x, -p.z), pitch: .2, dist: tall ? 62 : 50 }; }
   #rig() { const at = this.controls.target.clone(), d = this.camera.position.clone().sub(at), dist = d.length(); return { at, dist, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(THREE.MathUtils.clamp(d.y / dist, -1, 1)) }; }
   #place({ at, yaw, pitch, dist }) { this.controls.target.copy(at); this.camera.position.set(at.x + Math.sin(yaw) * Math.cos(pitch) * dist, at.y + Math.sin(pitch) * dist, at.z + Math.cos(yaw) * Math.cos(pitch) * dist); this.camera.lookAt(at); }
   // Sitzplatz am Tisch: Seite und seitlicher Versatz (ab 5 Spielern teilen sich zwei eine Seite)
@@ -123,13 +126,18 @@ export class World {
   lobby(toks) { if (this.mode !== 'lobby') return; this.count = toks.length; this.cast.set(toks); }
   // mode: lobby | home (Übersicht vom Sitzplatz) | top | tile (Feld arg) | orbit (kreist um die Brettmitte) | player, seat, roll (Spieler arg von vorn: nah, mit Tischplatz, beim Wurf)
   look(mode, speed = 3.2, snap, arg) {
-    this.mode = mode; this.arg = arg; this.cast.bare = mode === 'wall'; // freie Sicht auf den Monitor
+    this.mode = mode; this.arg = arg; this.controls.maxPolarAngle = mode === 'sky' ? 1.75 : 1.4; this.cast.bare = mode === 'wall'; // freie Sicht auf den Monitor
     const a = this.camera.aspect, tall = a < 1, yaw = this.seat(this.home ?? this.active).yaw, at = (out, y = 0) => V(Math.sin(yaw) * out, y, Math.cos(yaw) * out), wide = Math.max(1, (HALF + 1.6) / (this.tan * a) / 30);
     let g;
     if (mode === 'lobby') g = { at: V(0, 3, 0), yaw: SIDE, pitch: .22, dist: tall ? 60 : 52 };
     else if (mode === 'top') g = { at: V(0, 0, 0), yaw, pitch: 1.53, dist: Math.max(HALF + 1, (HALF + 1) / a) / this.tan };
     else if (mode === 'tile') { const p = tilePose(arg), inn = p.corner ? 1 : 1.7; g = { at: V(p.x - Math.sin(p.rot) * inn, 0, p.z - Math.cos(p.rot) * inn), yaw: p.rot, pitch: .98, dist: tall ? 15 : 12.5 }; }
     else if (mode === 'wall') g = { at: V(-25, tall ? 5.4 : 7.6, 50), yaw: Math.PI, pitch: .18, dist: Math.max(13, 20 / a) / this.tan };
+    else if (mode === 'lift') g = { at: V(40, 4, 52), yaw: Math.PI + .2, pitch: .05, dist: tall ? 60 : 62 };
+    else if (mode === 'hall') g = { at: V(tall ? 12 : 7, tall ? 0 : 1, tall ? 12 : 7), yaw: Math.PI * 1.25, pitch: .34, dist: tall ? 66 : 60 };
+    else if (mode === 'follow') g = this.#follow(arg);
+    else if (mode === 'sky') g = { at: V(0, tall ? 18 : 17.5, -30), yaw: 0, pitch: -.05, dist: 50 }; // von unten nach oben durch die Fensterfront
+    else if (mode === 'dark') g = { at: V(-7, tall ? 0 : -1, 14), yaw: Math.PI - .32, pitch: .26, dist: tall ? 66 : 54 }; // Tischkante, Handys und Wandmonitor
     else if (mode === 'orbit') g = { at: V(0, tall ? 9 : 5, 0), yaw: this.#rig().yaw, pitch: .34, dist: tall ? 60 : 42 };
     else if (['player', 'seat', 'roll', 'phone'].includes(mode)) {
       const s = this.seat(arg), off = Math.sign(s.off) * 7.4, on = (x, y, z) => V(x, y, z).applyAxisAngle(UP, s.yaw), q = s.yaw + Math.PI;
@@ -213,11 +221,12 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
   async land(id, sound, color) { const p = tilePose(id); this.fx.pulse(p, color); if (sound) play(sound); await this.wait(sound === 'station' || sound === 'gotojail' ? .95 : .45); }
   async go() { const p = tilePose(0); this.cast.do(this.active, 'thumb', 1.4); play('go'); this.fx.pulse(p, '#ffd766', 3, .9); this.fx.burst(V(p.x, TH + .4, p.z), { n: 60, up: 7 }); await this.wait(.4); }
   turn(i) { const m = this.tokens[i]; play('turn'); this.cast.stand(i, !this.cast.list[i].held); this.look('player', 3.4, false, i); if (Math.random() < .5) this.cast.do(i, 'tidyUp', 1.3); this.fx.pulse(m.position, PLAYER_COLORS[i], 2.4, .9); const y = m.position.y; this.tween(.55, k => { m.position.y = y + Math.abs(Math.sin(k * Math.PI * 2)) * .7 * (1 - k * .5); if (k === 1) m.position.y = y; }, lin); }
-  async free(i) { // Käfig hebt sich, Figur springt heraus
-    this.cast.state(i, { held: false }); this.cast.do(i, 'pump', 2.2);
+  async free(i, close) { // Käfig hebt sich, Figur springt heraus; close: Pasch im letzten Versuch
+    this.cast.state(i, { held: false }); if (close) { this.look('player', 3.8, false, i); this.cast.rise(i, 'relief', 2.6, {}, ['pump', 2.2]); await this.wait(1.7); } else this.cast.do(i, 'pump', 2.2);
     const c = this.fx.cage, m = this.tokens[i]; this.look('tile', 3.4, false, 10); await this.wait(.5); play('free'); c.visible = true; await this.tween(.5, k => { c.position.y = TH + k * 5; }); await this.#hop(m, this.#spot(i, 10), .5, 1.2); this.fx.burst(m.position.clone().setY(TH + .3)); c.visible = false; c.position.y = TH; await this.wait(.25);
   }
-  async jail(i) { this.look('player', 3.6, false, i); this.cast.stand(i, false); this.cast.do(i, pick(['facepalm', 'slam']), 1.9); this.cast.all(['point', 'laugh', 'laugh'], 2, [i], { late: .5, to: () => this.cast.head(i) }); play('jail'); await this.wait(1.5); this.cast.state(i, { held: true }); const m = this.tokens[i]; m.userData.pos = 10; this.look('tile', 2.6, false, 10); m.rotation.y = 0; await this.#hop(m, this.#spot(i, 10, true), 1, 4); const c = this.fx.cage; if (!c.visible) { c.visible = true; await this.tween(.45, k => { c.position.y = TH + (1 - k) * 7; }, k => k * k); } play('bars'); this.fx.burst(c.position.clone(), { color: '#b9b2a6', dust: true, n: 40, speed: 4, up: 1.4, size: .7 }); await this.wait(.7); }
+  async saved(i) { this.look('player', 3.6, false, i); this.cast.rise(i, 'relief', 2.3, {}, ['pump', 1.8]); play('good'); await this.wait(1.7); } // Schulden gerade noch bezahlt
+  async jail(i, streak) { this.look('player', 3.6, false, i); this.cast.stand(i, false); if (streak) { this.cast.rise(i, 'plead', 2.6, {}, ['slam', 1.9]); await this.wait(.9); } else this.cast.do(i, pick(['facepalm', 'slam']), 1.9); this.cast.all(['point', 'laugh', 'laugh'], 2, [i], { late: .5, to: () => this.cast.head(i) }); play('jail'); await this.wait(1.5); this.cast.state(i, { held: true }); const m = this.tokens[i]; m.userData.pos = 10; this.look('tile', 2.6, false, 10); m.rotation.y = 0; await this.#hop(m, this.#spot(i, 10, true), 1, 4); const c = this.fx.cage; if (!c.visible) { c.visible = true; await this.tween(.45, k => { c.position.y = TH + (1 - k) * 7; }, k => k * k); } play('bars'); this.fx.burst(c.position.clone(), { color: '#b9b2a6', dust: true, n: 40, speed: 4, up: 1.4, size: .7 }); await this.wait(.7); }
 
   // ---------- Geld und Besitzkarten auf dem Tisch ----------
   #desk(i, x, z, y = 0) { const s = this.seat(i); return V(s.off + x * s.scale, TABLE_Y + y, HALF + RIM + z * s.scale + (s.scale < 1 ? .35 : 0)).applyAxisAngle(UP, s.yaw); }
@@ -230,7 +239,13 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
   market(S) { const M = S.market, k = `${M.turn}|${M.seq}`; this.phones.forEach((p, i) => { p.mood = Math.sign(MK.gain(M, S.players[i])); }); if (this.drawn === k) return; this.drawn = k; this.wall.draw(M); }
   // Neue Meldung: Die Handys leuchten und brummen, bei Eilmeldungen schauen alle zur Wand
   news(n) {
-    const big = n.lvl === 'major'; play(big ? 'flash' : 'ping'); this.phones.forEach((p, i) => { p.ring(big); if (big) this.cast.peek(i, 'wall', this.wallAt, 3.4); else if (i !== this.active && Math.random() < .6) this.cast.peek(i, 'buzz', p.pos, 1.5); }); if (big) this.wall.alert();
+    const big = n.lvl === 'major'; play(big ? 'flash' : 'ping'); if (big) { const good = n.tone === 'up', n0 = 2 + Math.floor(Math.random() * 3), who = this.cast.list.filter(a => !a.act && !a.up).sort(() => Math.random() - .5).slice(0, n0); who.forEach((a, k) => this.cast.rise(a.i, 'gape', 3 + Math.random() * .8, { at: this.wallAt, good, odd: k, crowd: true, late: .25 + k * .22 })); }
+    this.phones.forEach((p, i) => { p.ring(big ? 'big' : 'news'); if (big) this.cast.peek(i, 'wall', this.wallAt, 3.4); else if (i !== this.active && Math.random() < .6) this.cast.peek(i, 'buzz', p.pos, 1.5); }); if (big) this.wall.alert();
+  }
+  // Jemand schreibt heimlich: Handy hoch, tippen, dann leuchtet das des Empfängers. Den Inhalt kennt diese Klasse nicht.
+  async scheme(from, to) {
+    const p = this.phones[from], q = this.phones[to], C = this.cast; if (!p || !q) return; if (!p.open) { p.typing = 3.6; await this.wait(1.1); play('keys'); await this.wait(1.7); } if (this.phones[to] !== q) return; q.ring('dm'); play('dm'); if (!q.open) C.peek(to, 'buzz', q.pos, 1.7);
+    const spy = pick(C.list.filter(a => a.i !== from && a.i !== to && !a.gone && a.i !== this.active)); if (spy && Math.random() < .5) C.peek(spy.i, 'spy', pick([p, q]).pos, 1.8);
   }
   lift(i, on) { this.phones.forEach((p, j) => { p.open = on && i === j; }); this.panel = on; }
   // Schein fliegt vom Zahler zum Empfänger; null ist die Bank, 'pot' der Jackpot auf Free Parking
@@ -240,13 +255,13 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
     if (late) await this.wait(late); m.visible = true; await this.tween(.8, t => { m.position.lerpVectors(a, b, t); m.position.y += Math.sin(t * Math.PI) * 3; m.rotation.set(Math.sin(t * Math.PI * 2) * .5, r0 + (r1 - r0) * t, 0); }); this.scene.remove(m);
   }
   async pay(from, to, n) {
-    const C = this.cast, A = typeof from === 'number', B = typeof to === 'number', big = n >= BIG; this.focus = null;
+    const C = this.cast, A = typeof from === 'number', B = typeof to === 'number', big = n >= BIG, brutal = A && B && (n >= BRUTAL || big && n >= .4 * (this.piles[from]?.cash ?? 0)), up = brutal && C.mayRise(from); this.focus = null;
     if (A) {
       this.look('seat', 3.8, false, from); if (B) C.do(to, 'point', 1.5, { to: () => C.head(from) });
-      C.seq(from, [...(B ? [['guard', .65]] : []), ...(big ? [[pick(['wince', 'slam']), .85], ['shove', 2], [pick(['facepalm', 'rubhead', 'slump']), 2.4]] : [['slide', 1.2]])]); await this.wait((B ? .6 : 0) + (big ? 1.7 : .55));
+      C.seq(from, [...(B ? [['guard', .65]] : []), ...(big ? [up ? ['rage', 2.2] : [pick(['wince', 'slam']), .85], ['shove', 2], [pick(['facepalm', 'rubhead', 'slump']), 2.4]] : [['slide', 1.2]])]); if (up) { setTimeout(() => play('tableslam'), 1000); setTimeout(() => play('tableslam'), 1720); } await this.wait((B ? .6 : 0) + (up ? 3 : big ? 1.7 : .55));
     } else { this.look('seat', 3.8, false, to); await this.wait(.35); }
     play('bill'); if (B) { C.do(to, 'rake', 1.1); if (A) setTimeout(() => this.look('seat', 3.8, false, to), 380); } await this.#fly(from, to, n);
-    if (B && big && A) { this.look('player', 3.8, false, to); C.seq(to, pick([[['cheer', 1.7]], [['pump', 1.5]], [['laugh', 1.8]], [['spin', 1.7]], [['clap', 1.5]]])); await this.wait(1.25); } else if (B) C.do(to, 'thumb', 1.2);
+    if (B && big && A) { this.look('player', 3.8, false, to); if (brutal && C.mayRise(to)) C.do(to, 'triumph', 2.2); else C.seq(to, pick([[['cheer', 1.7]], [['pump', 1.5]], [['laugh', 1.8]], [['spin', 1.7]], [['clap', 1.5]]])); await this.wait(1.25); } else if (B) C.do(to, 'thumb', 1.2);
   }
   async gather(list, to) { const T = typeof to === 'number'; this.look(to === 'pot' ? 'orbit' : T ? 'seat' : 'home', 3.6, false, T ? to : undefined); list.forEach(([i]) => this.cast.do(i, 'slide', 1.3)); if (T) this.cast.seq(to, [['rake', 1.4], [pick(['cheer', 'pump', 'clap']), 1.6]]); await this.wait(.5); play('gather'); await Promise.all(list.map(([i, n], j) => this.#fly(i, to, n, j * .09))); this.fx.burst(this.#at(to, 2), { n: 30 }); }
   async jackpot(i, n) { const p = tilePose(20), at = V(p.x, TH + .4, p.z); this.look('tile', 3.6, false, 20); await this.wait(.5); play('jackpot'); this.fx.confetti({ at, n: 160, gold: true, burst: true }); this.fx.burst(at, { n: 60, up: 7 }); await this.wait(1.1); this.look('home', 3.6); const parts = Math.min(5, 1 + Math.floor(n / 60)); this.pot(0); this.look('player', 3.6, false, i); this.cast.seq(i, [['cheer', 2], ['spin', 1.8]]); this.cast.all(['clap', 'awe', 'shrug'], 1.8, [i]); await Promise.all(Array.from({ length: parts }, (_, j) => this.#fly('pot', i, Math.ceil(n / parts), j * .12))); await this.wait(.9); }
@@ -289,10 +304,14 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
     await this.tween(.3, k => { last.scale.y = 1 - Math.sin(k * Math.PI) * .35; }); await this.wait(.25);
   }
   async sell(id, h, S) { const last = this.built[id]?.H.at(-1); this.look('tile', 5, false, id); this.cast.do(S.own[id].o, 'rubhead', 2); await this.wait(.35); play('sell'); if (last) { this.fx.burst(last.getWorldPosition(V()), { color: '#b9ab92', dust: true, n: 40, speed: 2.4, up: 1.6, size: .6 }); await this.tween(.5, k => { last.position.x += Math.sin(k * 50) * .02; last.scale.y = Math.max(.01, 1 - k); }); } S.own[id].h = h; this.#property(TILES[id], S.own[id]); await this.wait(.25); }
-  async bankrupt(i, S) { this.focus = () => this.cast.head(i); this.cast.stand(-1); this.look('player', 2.6, false, i); this.cast.do(i, 'ruin', 9); this.cast.all(['awe', 'shrug', 'facepalm'], 2.6, [i], { late: .8 }); await this.wait(3.3); this.cast.state(i, { gone: true }); await this.wait(.9); this.focus = null; const m = this.tokens[i]; this.look('tile', 3.4, false, m.userData.pos); await this.wait(.5); play('bankrupt'); const D = Object.entries(this.deeds).filter(([id]) => S.own[id]?.o === i).map(([, d]) => d.m); await this.tween(1.1, k => { m.rotation.z = k * 1.5; m.position.y = TH + .15 * k; D.forEach(d => d.scale.setScalar(Math.max(.01, this.seat(i).scale * (1 - k)))); }, bounce); this.fx.burst(m.position.clone(), { color: '#77726a', dust: true, n: 50, size: .8 }); await this.tween(.5, k => m.scale.setScalar(Math.max(.01, 1.05 * (1 - k)))); m.visible = false; m.rotation.z = 0; m.scale.setScalar(1.05); }
+  async bankrupt(i, S) { // erst der Abgang im Fahrstuhl, dann verschwindet der Besitz vom Tisch
+    play('bankrupt'); await this.scenes.exit(i); const m = this.tokens[i], P = this.piles[i].g; this.look('tile', 3.4, false, m.userData.pos); await this.wait(.4); const D = Object.entries(this.deeds).filter(([id]) => S.own[id]?.o === i).map(([, d]) => d.m);
+    await this.tween(.9, k => { m.rotation.z = k * 1.5; m.position.y = TH + .15 * k; D.forEach(d => d.scale.setScalar(Math.max(.01, this.seat(i).scale * (1 - k)))); P.children.forEach(n => n.scale.setScalar(Math.max(.01, this.seat(i).scale * (1 - k)))); }, bounce); this.fx.burst(m.position.clone(), { color: '#77726a', dust: true, n: 50, size: .8 }); await this.tween(.4, k => m.scale.setScalar(Math.max(.01, 1.05 * (1 - k)))); m.visible = false; m.rotation.z = 0; m.scale.setScalar(1.05); this.money(i, 0);
+  }
   async win(i, name) { const m = this.tokens[i], y = TH; this.look('player', 2.8, false, i); this.focus = () => this.cast.head(i); this.cast.stand(i); this.cast.seq(i, [['cheer', 2.6], ['pump', 1.4], ['raise', 1.8], ['cheer', 3], ['laugh', 2]]); this.cast.all('clap', 7, [i], { late: .4 }); setTimeout(() => this.look('orbit', 1.6), 3000); play('win'); this.fx.confetti({ n: 420, area: 8 }); this.tween(3.6, k => { m.position.y = y + Math.abs(Math.sin(k * Math.PI * 6)) * 1.6; m.rotation.y += .06; if (k === 1) m.position.y = y; }, lin); await this.fx.banner('Mazel Tov!', 2.6, `${name} gewinnt`); this.fx.confetti({ gold: true, n: 260, area: 8 }); }
 
   // ---------- Globale Ereignisse ----------
+  moment(k) { this.focus = null; return k === 'blackout' ? this.scenes.blackout(still) : this.scenes[k]?.(); } // seltene Kulisse ohne Wirkung aufs Spiel
   async shabbat() { this.look('orbit', 1.8); this.focus = () => this.fx.candles.position; this.cast.stand(-1); this.cast.all('awe', 1.8); this.cast.all('peace', 11, [], { late: 1.4 }); const yaw = this.seat(this.home ?? this.active).yaw; await this.fx.cityUp(yaw); await this.fx.light(yaw); this.fx.night = true; play('shabbat'); await this.fx.banner('Shabbat Rest', 4.2, 'Shabbat Shalom'); await this.fx.cityDown(); this.focus = null; }
   async shabbatEnd() { play('shabbatend'); this.cast.all(['thumb', 'nod', 'bless'], 1.5); this.fx.night = false; await this.wait(1.1); }
   async shalom(i, o, id) { this.look('player', 3.4, false, o); this.cast.do(o, 'bless', 3.2); this.cast.do(i, 'bless', 3.2); play('shalom'); const at = this.tokens[i].position; this.fx.pulse(tilePose(id), '#ffc368', 2.8, 1.3); this.fx.burst(at.clone().setY(TH + 1), { n: 44, speed: 1.4, up: 3.4, life: 1.5 }); await this.wait(.6); }
@@ -326,20 +345,22 @@ const turn = i => sim.frames[0][i][1].clone().multiply(fix[i]).premultiply(view)
   }
 
   // ---------- Endzustand übernehmen (Quelle der Wahrheit) ----------
-  sync(S) {
+  sync(S, intro) {
     this.active = S.cur; this.fx.night = !!S.shabbat; this.fx.cage.visible = S.players.some(p => p.held && !p.out); this.pot(S.jackpot || 0); const sig = S.players.map(p => p.tok).join();
     if (this.sig !== sig) {
-      this.sig = sig; this.count = S.players.length; this.cast.set(S.players.map(p => p.tok), false); this.cast.enter(); this.tokens.forEach(t => this.scene.remove(t)); this.piles.forEach(p => this.scene.remove(p.g));
+      this.sig = sig; this.count = S.players.length; this.cast.set(S.players.map(p => p.tok), false); if (!intro) this.cast.enter(); this.tokens.forEach(t => this.scene.remove(t)); this.piles.forEach(p => this.scene.remove(p.g));
       this.tokens = S.players.map(p => { const t = tokenMesh(p.tok); t.traverse(o => { if (o.isMesh) o.material.envMap = this.scene.environment; }); this.scene.add(t); return t; }); this.piles = S.players.map(() => { const g = new THREE.Group(); this.scene.add(g); return { g }; });
       this.phones.forEach(p => this.scene.remove(p.root, p.halo)); this.phones = S.players.map((_, i) => { const p = new Handset(i, PLAYER_COLORS[i], this.scene.environment), s = this.seat(i), off = Math.sign(s.off) * 7.4; p.rest(V(off + (off ? 5.1 : 7.9), TABLE_Y + .1, 16.8).applyAxisAngle(UP, s.yaw), s.yaw); this.scene.add(p.root, p.halo); this.cast.list[i].ph = p; return p; }); this.drawn = null;
     }
     this.market(S);
     S.players.forEach((p, i) => { this.tokens[i].visible = !p.out; this.tokens[i].userData.pos = p.out ? -1 : p.pos; }); S.players.forEach((p, i) => { const t = this.tokens[i]; t.position.copy(this.#spot(i, p.pos, p.held)); t.rotation.set(0, tilePose(p.pos).rot, 0); t.scale.setScalar(1.05); this.fx.aura(t, p.aura); this.money(i, p.out ? 0 : p.cash); });
     { // Krone für das größte Vermögen, dazu Haltung und Verbleib am Tisch
-      const worth = S.players.map((p, i) => (p.out ? -1 : TILES.reduce((n, t) => { const o = S.own[t.id]; return o?.o === i ? n + (o.m ? t.mort : t.price + (o.h || 0) * (t.cost || 0)) : n; }, p.cash + MK.worth(S.market, p)))), top = Math.max(...worth), low = Math.min(...worth.filter(w => w >= 0)), one = v => { const i = worth.indexOf(v); return worth.lastIndexOf(v) === i ? i : null; }; this.cast.lead = one(top); this.cast.poor = one(low);
-      S.players.forEach((p, i) => { const a = this.cast.list[i]; a.held = p.held; a.up = i === S.cur && !p.held && !p.out && (S.phase === 'roll' || !!S.again) && !S.auction && !S.trade || S.phase === 'over' && i === S.winner; if (p.out && !a.gone) { a.gone = true; a.fade = 0; } });
+      const worth = S.players.map((p, i) => (p.out ? -1 : TILES.reduce((n, t) => { const o = S.own[t.id]; return o?.o === i ? n + (o.m ? t.mort : t.price + (o.h || 0) * (t.cost || 0)) : n; }, p.cash + MK.worth(S.market, p)))), top = Math.max(...worth), low = Math.min(...worth.filter(w => w >= 0)), one = v => { const i = worth.indexOf(v); return worth.lastIndexOf(v) === i ? i : null; }; const was = this.cast.lead, now = one(top); this.cast.lead = now; this.cast.poor = one(low);
+      if (was !== null && now !== null && was !== now && !S.players[was]?.out && S.phase !== 'over' && this.time > (this.crowT ?? 0) && this.cast.rise(now, 'crow', 2.6, { to: () => this.cast.head(was), late: .9 })) { this.crowT = this.time + 90; this.cast.do(was, 'shrug', 1.6, { late: 2 }); } // Überholt: kurz aufstehen und auf den alten Spitzenreiter zeigen
+      S.players.forEach((p, i) => { const a = this.cast.list[i]; a.held = p.held; a.up = i === S.cur && !p.held && !p.out && (S.phase === 'roll' || !!S.again) && !S.auction && !S.trade || S.phase === 'over' && i === S.winner; if (p.out && !a.hidden) this.cast.out(i); });
     }
     if (S.slot !== this.slot) { this.slot = S.slot; this.tiles[SLOT].material.map = this.slotTex[S.slot]; }
+    if (intro) this.scenes.prepare();
     if (this.lot && this.lot.userData.lot !== S.auction?.id) this.#dropLot(); if (S.auction && !this.lot) this.auction(S.auction.id);
     for (const t of TILES) {
       const o = S.own[t.id], D = this.deeds[t.id];

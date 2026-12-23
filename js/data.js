@@ -19,7 +19,7 @@ const chance = () => ({ type: 'chance', name: 'Mossad Decision', note: 'Die Ents
 const station = (name, note) => ({ type: 'station', name, ...deed(200), note });
 
 export const TILES = [
-  { type: 'go', name: 'GO', sub: 'Begin the Operation', note: `Neues Budget, keine Rückfragen. Beim Überqueren gibt es ${GO_CASH}M.` },
+  { type: 'go', name: 'GO', sub: 'Begin the Operation', note: `Neues Budget, keine Rückfragen. Beim Überqueren gibt es ${GO_CASH}$.` },
   st('Mossad Lane', 'brown', 60, 50, [2, 10, 30, 90, 160, 250], 'Sackgasse. Offiziell existiert sie nicht, das Finanzamt kennt sie trotzdem.'),
   chest(),
   st('Netanyahu Court', 'brown', 60, 50, [4, 20, 60, 180, 320, 450], 'Der nächste Gerichtstermin wurde soeben verschoben. Wieder.'),
@@ -65,7 +65,7 @@ export const TILES = [
 export const SLOT = 38;
 export const SLOT_FACES = {
   doubt: { type: 'slot', name: 'Luxury Tax', sub: 'Doubt Tax (Bibi & Trump)', amount: 100, note: 'Fällig für jeden, der kurz gezweifelt hat. Wechselt jede Runde mit „War Damage“.' },
-  war: { type: 'slot', name: 'War Damage', sub: 'Iron Dome Maintenance Fee', amount: 75, house: 25, hotel: 100, note: `75M Grundgebühr, dazu 25M je Bunker und 100M je Command HQ. Wechselt jede Runde mit der „Doubt Tax“.` },
+  war: { type: 'slot', name: 'War Damage', sub: 'Iron Dome Maintenance Fee', amount: 75, house: 25, hotel: 100, note: `75$ Grundgebühr, dazu 25$ je Bunker und 100$ je Command HQ. Wechselt jede Runde mit der „Doubt Tax“.` },
 };
 export const tileInfo = (id, slot) => (id === SLOT ? { id, ...SLOT_FACES[slot || 'doubt'] } : TILES[id]);
 
@@ -76,9 +76,9 @@ export const DECKS = {
 
 // Kurzfassung der Wirkung, steht unten auf der Karte
 export function fxText([k, v, w]) {
-  if (k === 'cash') return v > 0 ? `Du erhältst ${v}M` : `Du zahlst ${-v}M`;
-  if (k === 'goto') return v ? `Ziehe vor bis ${TILES[v].name}` : `Ziehe vor bis GO, +${GO_CASH}M`;
-  return { imm: 'Freikarte: behalten', jail: 'Direkt ins Asset Holding', back: `${v} Felder zurück`, near: v === 'station' ? 'Zur nächsten Station' : 'Zum nächsten Werk', repairs: `${v}M je Bunker, ${w}M je HQ`, toEach: `Zahle jedem ${v}M`, fromEach: `Jeder zahlt dir ${v}M`, brit: `Jeder schenkt dir ${v}M` }[k];
+  if (k === 'cash') return v > 0 ? `Du erhältst ${v}$` : `Du zahlst ${-v}$`;
+  if (k === 'goto') return v ? `Ziehe vor bis ${TILES[v].name}` : `Ziehe vor bis GO, +${GO_CASH}$`;
+  return { imm: 'Freikarte: behalten', jail: 'Direkt ins Asset Holding', back: `${v} Felder zurück`, near: v === 'station' ? 'Zur nächsten Station' : 'Zum nächsten Werk', repairs: `${v}$ je Bunker, ${w}$ je HQ`, toEach: `Zahle jedem ${v}$`, fromEach: `Jeder zahlt dir ${v}$`, brit: `Jeder schenkt dir ${v}$` }[k];
 }
 
 // fx: [Art, Wert]. Beide Stapel haben die 16 klassischen Kartenwirkungen, dazu kommt die Brit Mila.
@@ -92,8 +92,8 @@ export const CARDS = {
     { x: 'Immunität! Ein Abgeordneter hat dich aus Versehen mit eingetragen.', fx: ['imm'] },
     { x: 'Deine Akte wurde gefunden. Sie lag offen auf dem Kopierer.', fx: ['jail'] },
     { x: 'Zurück auf Anfang. Die Operation hieß von Beginn an „Probelauf“.', fx: ['goto', 0] },
-    { x: `Geburtstag! Alle kennen dein echtes Datum. Jeder zahlt dir 10M.`, fx: ['fromEach', 10] },
-    { x: `Bunker-TÜV: 40M je Bunker, 115M je Command HQ.`, fx: ['repairs', 40, 115] },
+    { x: `Geburtstag! Alle kennen dein echtes Datum. Jeder zahlt dir 10$.`, fx: ['fromEach', 10] },
+    { x: `Bunker-TÜV: 40$ je Bunker, 115$ je Command HQ.`, fx: ['repairs', 40, 115] },
     { x: 'Zweiter Platz beim Trenchcoat-Wettbewerb.', fx: ['cash', 10] },
     { x: 'Beraterhonorar. Der Rat lautete: „Kommt drauf an.“', fx: ['cash', 25] },
     { x: 'Schulgeld für die Agentenakademie. Das Zeugnis ist geheim, auch für dich.', fx: ['cash', -50] },
@@ -112,9 +112,9 @@ export const CARDS = {
     { x: 'Sie wussten, dass du diese Karte ziehst.', fx: ['jail'] },
     { x: 'Präsidiale Begnadigung, vordatiert und blanko.', fx: ['imm'] },
     { x: 'Schlüsselübergabe in der Safehouse Road. Der Schlüssel passt nirgends.', fx: ['goto', 11] },
-    { x: `Du wurdest zum Pressesprecher ernannt. Beruhige alle mit je 50M.`, fx: ['toEach', 50] },
+    { x: `Du wurdest zum Pressesprecher ernannt. Beruhige alle mit je 50$.`, fx: ['toEach', 50] },
     { x: 'Codename gewechselt. Beginne die Operation von vorn.', fx: ['goto', 0] },
-    { x: `Koalitionskrise! Renovierung: 25M je Bunker, 100M je Command HQ.`, fx: ['repairs', 25, 100] },
+    { x: `Koalitionskrise! Renovierung: 25$ je Bunker, 100$ je Command HQ.`, fx: ['repairs', 25, 100] },
     { x: 'Bowlingabend am Precision Strike Boulevard. Anwesenheit ist Pflicht.', fx: ['goto', 24] },
     { x: `Mazel Tov – Surprise Brit Mila! Du gehörst jetzt offiziell dazu. Die ganze Familie legt zusammen.`, fx: ['brit', 50], art: 'scissors' },
     { x: 'Treffpunkt South Mossad Station, Gleis zwei. Es gibt kein Gleis zwei.', fx: ['goto', 5] },
@@ -126,5 +126,5 @@ export const CARDS = {
 export const GLOBAL = {
   shabbat: { icon: '🕯️', title: 'Shabbat Rest', text: 'Eine Runde lang zahlt niemand Miete und niemand kauft oder baut. Alle würfeln und ziehen einfach weiter.' },
   mitzvah: { icon: '🎉', title: 'Bar Mitzvah Season', text: 'Alle feiern! Jeder schenkt 5 % seines Geldes in den Jackpot auf Free Parking und bekommt im nächsten Zug einen Extrawurf.' },
-  brit: { icon: '✂️', title: 'Surprise Brit Mila!', text: `Willkommen im Club! Jeder Mitspieler schenkt 50M.` },
+  brit: { icon: '✂️', title: 'Surprise Brit Mila!', text: `Willkommen im Club! Jeder Mitspieler schenkt 50$.` },
 };
