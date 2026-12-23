@@ -150,7 +150,7 @@ export const deedCanvas = (id, now = -1) => canvas(600, 1000, (g, W, H) => {
     rows.push(['Miete', `${t.rents[0]}M`], ['Miete mit Farbgruppe', `${t.rents[0] * 2}M`], ...[1, 2, 3, 4].map(h => ['Miete mit', `${t.rents[h]}M`, h]), ['Miete mit', `${t.rents[5]}M`, 5]); y = 312;
   } else {
     icon(g, t.type === 'station' ? 'train' : t.icon, W / 2, 190, 1.35); g.fillStyle = INK; fit(g, t.name.toUpperCase(), W / 2, 408, W - 110, 130, 50, { weight: 600 });
-    if (t.type === 'station') rows.push(...STATION_RENT.map((r, i) => [i ? `mit ${i + 1} Stationen` : 'Miete', `${r}M`])); else rows.push(['Miete mit 1 Werk', '5,2 × Wurf'], ['Miete mit 2 Werken', '13 × Wurf']); y = 540;
+    if (t.type === 'station') rows.push(...STATION_RENT.map((r, i) => [i ? `mit ${i + 1} Stationen` : 'Miete', `${r}M`])); else rows.push(['Miete mit 1 Werk', '4 × Wurf'], ['Miete mit 2 Werken', '10 × Wurf']); y = 540;
   }
   g.textBaseline = 'middle';
   rows.forEach(([a, b, h], i) => { if (i === now) { g.fillStyle = '#ffe07a'; g.fillRect(40, y - 30, W - 80, 60); } g.fillStyle = INK; g.font = `400 36px ${FONT}`; g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); if (h) houseIcon(g, 246, y, h === 5 ? '#d8202f' : '#3faa35', h < 5 ? h : ''); y += 62; });

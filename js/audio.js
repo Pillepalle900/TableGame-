@@ -136,6 +136,14 @@ export const FX = {
   flip: () => { noise(900, .5, .25, 1, 0, 2600, 'bandpass', .2); wood(.52, .3, 190); },
   bankrupt: () => { seq([64, 60, 57, 52], .2, (n, t) => tone(N(n), N(n) * .97, .3, .18, 'sawtooth', t)); tone(90, 34, .8, .5, 'sine', .8); },
   win: () => { seq([60, 60, 60, 65, 0, 69, 0, 72], .13, (n, t) => { pluck(n, t, .18, .5); pluck(n + 12, t, .1, .5); }); pad([65, 69, 72, 77], 2.4, .08, 1.05); coins(10, 1.1, .08); },
+  // Börse und Handy
+  phoneUp: () => { noise(1500, .12, .1, .9, 0, 3200); tone(620, 760, .05, .05, 'sine', .08); },
+  phoneDown: () => { wood(0, .2, 210); noise(1300, .03, .12, 2, .01); },
+  ping: () => { bell(88, 0, .055, .7); bell(93, .11, .045, .8); for (const t of [0, .16]) tone(148, 146, .11, .07, 'triangle', t, .02); },
+  flash: () => { seq([81, 86, 81, 86], .15, (n, t) => { bell(n, t, .12, .5); tone(N(n - 12), N(n - 12), .12, .07, 'square', t); }); for (const t of [0, .3, .6]) tone(148, 144, .2, .12, 'triangle', t, .02); },
+  bought: () => { pluck(72, 0, .1, .2); pluck(79, .07, .1, .3); noise(5200, .04, .12, 2, .07); },
+  sold: () => { pluck(79, 0, .1, .2); pluck(74, .07, .1, .3); coins(3, .1, .07); },
+  dividend: () => { seq([76, 79, 83, 88], .07, (n, t) => bell(n, t, .07, .7)); coins(5, .22, .06); },
   // Globale Ereignisse
   city: () => { tone(60, 150, 1.2, .22, 'triangle', 0, .5); noise(240, 1.2, .22, .7, 0, 1400, 'bandpass', .6); },
   shabbat: () => { pad([50, 57, 62, 65], 4.5, .075); pad([48, 55, 60, 64], 3.6, .06, 2.4); seq([74, 77, 81, 79, 77, 74], .5, (n, t) => bell(n, t, .07, 1.6), .5); },

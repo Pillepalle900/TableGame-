@@ -92,6 +92,10 @@ const G = {
     P.smile = -1; P.frown = .7; },
 };
 
+// Für diese Gesten braucht man beide Hände: Das Handy wird vorher abgelegt.
+const HANDS = new Set(['rub', 'shake', 'toss', 'slide', 'shove', 'rake', 'claim', 'place', 'read', 'cheer', 'clap', 'spin', 'raise', 'slam', 'cover', 'ruin']);
+const GRAB = .42, soft = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+
 const CROWN = (() => { let g; return () => g ??= (() => { const G = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#f2bb3a', metalness: .55, roughness: .28, side: THREE.DoubleSide, emissive: '#8a5a00', emissiveIntensity: .55 }), n = 60, p = [], ix = [];
   for (let i = 0; i <= n; i++) { const a = i / n * PI * 2, z = abs(((i / n * 6) % 1) - .5) * 2; for (const [y, r] of [[0, 1], [.5 + z * .75, 1.16]]) p.push(cos(a) * r, y, sin(a) * r); if (i < n) { const o = i * 2; ix.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setIndex(ix); geo.computeVertexNormals(); G.add(new THREE.Mesh(geo, m)); const rim = new THREE.Mesh(new THREE.TorusGeometry(1.02, .08, 8, 40).rotateX(PI / 2), m); rim.position.y = .05; G.add(rim);
@@ -123,6 +127,8 @@ export class Cast {
   all(name, dur, except = [], o = {}) { this.list.forEach((a, j) => { if (!a.gone && !except.includes(j)) this.do(j, Array.isArray(name) ? pick(name) : name, dur, { ...o, late: rnd(0, .3) + (o.late || 0) }); }); }
   seq(i, steps) { const a = this.list[i]; if (!a || a.gone) return; const next = () => { const s = steps.shift(); if (!s) return; this.do(i, s[0], s[1], { ...s[2], then: next }); }; next(); }
   stand(i, up = true) { this.list.forEach((a, j) => { a.up = up && j === i; }); }
+  // Kurz zum Handy (buzz) oder zum Wandmonitor (wall) schauen
+  peek(i, what, at, sec) { const a = this.list[i]; if (a && !a.gone) a.eyes = { what, at, t: -rnd(0, .5), sec }; }
   head(i) { return this.list[i]?.top.clone().setY(this.list[i].top.y - 5); }
   // Weltpunkt der Hand (oder zwischen beiden Händen)
   grip(i, both) { const b = this.list[i].R.b, p = b.fingR.getWorldPosition(V()); return both ? p.lerp(b.fingL.getWorldPosition(V()), .5) : p; }
@@ -138,12 +144,31 @@ export class Cast {
       if (a.late > 0) { a.late -= dt; if (a.P) a.late = 0; }
       this.#pose(a, dt, T);
       // Wer direkt vor der Kamera sitzt, würde das Brett verdecken und bleibt unsichtbar
-      const e = a.q.copy(this.eye).sub(a.home.position).applyAxisAngle(V(0, 1, 0), -a.home.rotation.y), hide = (e.z < 2.5 && abs(e.x) < 13 && e.z > -40) || Math.hypot(e.x, e.z) < 20.5; a.home.visible = !hide && a.fade > .01; this.chairs[a.i].visible = !hide;
+      const e = a.q.copy(this.eye).sub(a.home.position).applyAxisAngle(V(0, 1, 0), -a.home.rotation.y), hide = (e.z < 2.5 && abs(e.x) < 13 && e.z > -40) || Math.hypot(e.x, e.z) < 20.5 || this.bare; a.home.visible = !hide && a.fade > .01; this.chairs[a.i].visible = !hide;
       a.g.updateMatrixWorld(true); a.R.b.head.getWorldPosition(a.top); a.top.y += (1.15 + 1.35 + (a.R.c.hat || a.R.c.cap ? .45 : .15)) * K;
     }
-    for (const c of this.chairs.slice(this.list.length)) { const e = this.eye.clone().sub(c.position).applyAxisAngle(V(0, 1, 0), -c.rotation.y); c.visible = !(e.z < 2.5 && abs(e.x) < 13); }
+    for (const c of this.chairs.slice(this.list.length)) { const e = this.eye.clone().sub(c.position).applyAxisAngle(V(0, 1, 0), -c.rotation.y); c.visible = !this.bare && !(e.z < 2.5 && abs(e.x) < 13); }
     const L = this.list[this.lead], C = this.crown; C.visible = !!L && show && L.home.visible; if (C.visible) { const p = L.top.clone(); p.y += .9 + sin(T * 2) * .25; if (this.crownOf !== L) { C.position.copy(p).setY(p.y + 6); this.crownOf = L; } C.position.lerp(p, 1 - exp(-dt * 7)); C.rotation.y += dt * .8; C.scale.setScalar(1.75); }
     for (const a of this.list) { const s = a.tag.style, p = a.q.copy(a.top); p.y += a === L ? 4.2 : .8; p.project(cam); const on = show && a.home.visible && !a.gone && p.z < 1 && abs(p.x) < 1.02 && p.y > -.9 && p.y < 1.25; a.tag.hidden = !on; if (on) s.transform = `translate(-50%, -100%) translate(${Math.min(w - 44, max(44, (p.x + 1) / 2 * w)).toFixed(1)}px, ${max(roof, (1 - p.y) / 2 * hgt).toFixed(1)}px)`; }
+  }
+  // Handy: hingreifen, anheben, lesen, wieder ablegen. k läuft von 0 (liegt) bis 1 (vor dem Gesicht), ab GRAB ist es in der Hand.
+  #phone(a, N, A, dt) {
+    const F = a.ph, E = a.eyes; if (E && !A) { E.t += dt; if (E.t > E.sec) a.eyes = null; else if (E.t > 0) { N.see = E.at; N.gaze = 1; if (E.what === 'wall') { N.brow = .12; N.open = .22; N.hx -= .06; } else N.hx += .1; } }
+    if (!F) return; const want = F.open && !a.gone && !(A && HANDS.has(A.name)) && !(a.hold > 0), k0 = F.k, T = this.time; F.k = clamp(F.k + dt * (want ? .85 : -1)); F.up = want;
+    if (k0 < GRAB && F.k >= GRAB) { F.from.copy(F.root.position); F.off = null; this.sound?.(true); } if (k0 >= GRAB && F.k < GRAB) this.sound?.(false); if (F.k <= 0 || !a.P) return;
+    N.fast = 13; if (!A) { palms(N, .3); N.sit = 1; } // im Sitzen lesen
+    if (F.k < GRAB || !want) { // Hand auf dem Tisch am Handy, beim Zurückziehen löst sie sich nach oben
+      const p = a.g.worldToLocal(X[0].copy(F.pos)), near = want ? soft(F.k / GRAB * 1.6) : F.k < GRAB ? soft(F.k / GRAB) : 1; h(N, 'R', 't', [-p.x * near + .95 * (1 - near), max(.2, p.y - TY + a.P.hop + .24 + .3 * (1 - near)), (p.z - EZ + a.P.back - .62) * near + .3 * (1 - near)], [-.05, -.2, 1], [0, -1, 0], .3); N.lean = max(N.lean, .1 + .5 * near); N.twist = -.4 * near; N.side -= .12 * near; if (!A) { N.see = F.pos; N.gaze = 1; }
+    } else {
+      const t = T + a.i * 1.7, swipe = max(0, sin(t * 3.1)) * (sin(t * .7) > -.3 ? 1 : 0), tap = t % 7 < 1.5; h(N, 'R', 'b', [.22, 1.36, 1.62], [-.1, .8, .6], [-.1, .6, -.8], .5, .34, .12 + .5 * swipe, [.8, -.7, .1]);
+      if (!A) { if (tap) h(N, 'L', 'b', [.5, 1.3, 1.45], [-.7, .6, .4], [-.5, .3, .8], .85, .05 + .16 * abs(sin(t * 9)), .5, [.8, -.7, .1]); if (!(a.eyes && a.eyes.t > 0)) { N.see = F.root.position; N.gaze = 1; N.hx += .1 + .035 * sin(t * 1.9) + .05 * max(0, sin(t * .9)) * sin(t * 6); } N.lean = .1; N.smile = F.mood > 0 ? .75 : F.mood < 0 ? -.75 : N.smile; N.frown = F.mood < 0 ? .65 : 0; N.brow = F.mood > 0 ? .05 : 0; }
+    }
+  }
+  #carry(a, dt) {
+    const F = a.ph; if (!F) return; const o = F.root, e = soft((F.k - GRAB) / (1 - GRAB)); o.visible = !a.gone && (F.k < GRAB || a.home.visible); if (F.k < GRAB) { o.position.lerp(F.pos, 1 - exp(-dt * 16)); o.quaternion.slerp(F.quat, 1 - exp(-dt * 16)); return; }
+    a.g.updateMatrixWorld(true); const b = a.R.b, p = b.fingR.getWorldPosition(X[0]), eye = b.head.localToWorld(X[1].set(0, 1.1, .6)), z = X[2].copy(eye).sub(p), x = X[3].set(0, 1, 0).cross(z).normalize(), y = X[4]; z.y *= .55; z.normalize(); y.crossVectors(z, x); p.addScaledVector(z, .55).addScaledVector(y, .75); Q[0].setFromRotationMatrix(M4.makeBasis(x, y, z));
+    // Beim Anheben bleibt das Handy an der Hand, beim Ablegen gleitet es auf seinen Platz
+    if (F.up) { F.off ??= F.from.clone().sub(p); p.addScaledVector(F.off, 1 - e); } else p.lerpVectors(F.pos, X[5].copy(p), e); o.position.lerp(p, 1 - exp(-dt * 24)); o.quaternion.slerpQuaternions(F.quat, Q[0], e);
   }
   #pose(a, dt, T) {
     const R = a.R, b = R.b, c = R.c, { active } = this.info(), first = !a.P, mine = a.i === active;
@@ -152,6 +177,7 @@ export class Cast {
     if (a.up) STAND[a.stance ?? 'lean'](N, T); else if (a.held) { const k = (T + a.salt) % 9; if (k < 6) { cross(N); N.lean = -.12; } else IDLE.tap(N, T, 0, a); N.frown = .9; N.smile = -.8; N.lid = .3; }
     else { if (a.idleT > a.idleEnd) { a.idleT = 0; a.idleEnd = rnd(3.5, 8); a.salt++; a.idle = pick(mine ? ['rest', 'fold', 'tap', 'chin', 'peek'] : Object.keys(IDLE).filter(k => k !== a.idle)); if (['tidy', 'peek'].includes(a.idle)) a.idleEnd = 2.4; } IDLE[a.idle](N, a.idleT, 0, a); }
     const A = a.act; if (A) { A.t += dt; if (A.t >= A.dur) { a.act = null; A.o.then?.(); } else if (A.t >= 0) A.fn(N, A.t, A.t / A.dur, a, A.o); }
+    this.#phone(a, N, A && A.t >= 0 ? A : null, dt);
     if (first) { a.P = { ...N, sit: a.enter ? 0 : 1, back: a.enter ? -.9 : 0 }; a.hold ||= a.enter ? .35 + a.late : 0; } if (a.hold > 0) { a.hold -= dt; N.sit = 0; N.back = -.9; }
     const P = a.P, k = r => 1 - exp(-dt * r); a.spun = N.spin;
     for (const n of ['lean', 'side', 'twist', 'roll', 'hx', 'hy', 'hz', 'gaze', 'brow', 'frown', 'lid', 'smile', 'open']) P[n] += (N[n] - P[n]) * k(max(6, N.fast * .7)); P.sit += (N.sit - P.sit) * k(a.act?.name === 'cheer' ? 9 : 4.2); P.back += (N.back - P.back) * k(5); P.hop += (N.hop - P.hop) * k(30); P.see = N.see;
@@ -177,7 +203,8 @@ export class Cast {
       if (W.at.y < TY + .17 && W.at.z > EZ - .1 - P.back && W.at.z < EZ + 5) W.at.y = TY + .17; // Hände gleiten nicht durch die Platte
       reach(R, m, [W.at.x * m, W.at.y - hip, W.at.z], [W.f.x * m, W.f.y, W.f.z], [W.p.x * m, W.p.y, W.p.z], W.o.toArray()); b['arm' + s].position.x = m * 1.05; fingers(R, m, ...W.c);
     }
+    this.#carry(a, dt);
     if (a.gone && a.fade > 0) { a.fade = max(0, a.fade - dt * 1.1); for (const M of R.mats) { M.transparent = true; M.opacity = a.fade; } }
   }
 }
-const Q = Array.from({ length: 4 }, () => new THREE.Quaternion()), X = Array.from({ length: 6 }, () => V());
+const M4 = new THREE.Matrix4(), Q = Array.from({ length: 4 }, () => new THREE.Quaternion()), X = Array.from({ length: 6 }, () => V());

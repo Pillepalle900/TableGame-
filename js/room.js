@@ -47,7 +47,7 @@ export function buildRoom(aniso, mirror) {
   add(new THREE.PlaneGeometry(W * 2, W * 2).rotateX(Math.PI / 2), mat('#f3f4f5', { emissive: '#dfe6ee', emissiveIntensity: .35 }), 0, F + H, 0);
   for (const s of [-1, 1]) { add(new THREE.PlaneGeometry(62, .9).rotateX(Math.PI / 2), lit, 0, F + H - .1, s * 30); add(new THREE.PlaneGeometry(.9, 62).rotateX(Math.PI / 2), lit, s * 30, F + H - .1, 0); }
   const panel = mat('#e9ebec', { roughness: .5, emissive: '#e9ebec', emissiveIntensity: .42 }), oak = mat('#c9b090', { roughness: .6, emissive: '#c9b090', emissiveIntensity: .3 }); plane(W * 2, H, 0, F + H / 2, W, Math.PI, panel);
-  for (let i = 0; i < 26; i++) plane(.9, H, -W + 3 + i * 1.5, F + H / 2, W - .3, Math.PI, oak);
+  for (let i = 0; i < 31; i++) plane(.9, H, -W + 3 + i * 1.5, F + H / 2, W - .3, Math.PI, oak);
   // Großes Bild der Strandpromenade an der Rückwand
   const pic = texture(canvas(1024, 512, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#7fb6de'); s.addColorStop(.6, '#e6f1f6'); g.fillStyle = s; g.fillRect(0, 0, w, h); g.fillStyle = '#2f9db2'; g.fillRect(0, 316, w, 90); for (let x = 420; x < w; x += 36) { const t = 60 + q() * 190; g.fillStyle = ['#8fa3b4', '#b4c2cc', '#74899b'][Math.floor(q() * 3)]; g.fillRect(x, 330 - t, 33, t); g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < t / 18; i++) g.fillRect(x + 4 + q() * 20, 336 - t + i * 17, 5, 6); } g.fillStyle = '#efdcb2'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 440); g.quadraticCurveTo(400, 380, w, 326); g.lineTo(w, h); g.fill(); }), aniso);
   plane(33, 17, 20, F + 21, W - .3, Math.PI, white); plane(32, 16, 20, F + 21, W - .4, Math.PI, new THREE.MeshBasicMaterial({ map: pic }));
@@ -69,7 +69,7 @@ export function buildRoom(aniso, mirror) {
   [['#19a0b4', -18.8, 14.4, .4], ['#e04848', 14.6, -18.6, 1.1], ['#8a5ad6', 18.9, 14.3, .7], ['#e9c23a', -14.4, 18.8, .2]].forEach(([c, x, z, a]) => { const o = add(cube, mat(c, { map: pips, roughness: .25 }), x, Y + .475, z); o.rotation.y = a; o.castShadow = true; });
   // Große Pflanzen in weißen Kübeln in den Ecken
   const leafM = mat('#4d7a3f', { side: THREE.DoubleSide }), leafG = new THREE.PlaneGeometry(1.3, 10, 2, 8); { const p = leafG.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + 5) / 10; p.setXYZ(i, p.getX(i) * Math.sin(Math.PI * (.08 + t * .9)), t * 7.5 - t * t * 3.6, t * t * 7); } leafG.computeVertexNormals(); }
-  for (const [x, z] of [[-W + 8, -W + 8], [W - 8, -W + 8], [-W + 8, W - 8]]) { add(new THREE.CylinderGeometry(3.2, 2.4, 7, 32), white, x, F + 3.5, z); for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(.22, .3, 9, 6), mat('#7b6a4c'), x + Math.cos(i * 1.7) * .8, F + 11, z + Math.sin(i * 1.7) * .8); for (let i = 0; i < 22; i++) { const l = add(leafG, leafM, x, F + 12 + (i % 4) * 1.6, z); l.rotation.order = 'YXZ'; l.rotation.y = i * 2.4; } }
+  for (const [x, z] of [[-W + 8, -W + 8], [W - 8, -W + 8], [-W + 7, W - 26]]) { add(new THREE.CylinderGeometry(3.2, 2.4, 7, 32), white, x, F + 3.5, z); for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(.22, .3, 9, 6), mat('#7b6a4c'), x + Math.cos(i * 1.7) * .8, F + 11, z + Math.sin(i * 1.7) * .8); for (let i = 0; i < 22; i++) { const l = add(leafG, leafM, x, F + 12 + (i % 4) * 1.6, z); l.rotation.order = 'YXZ'; l.rotation.y = i * 2.4; } }
 
   // ---------- Ausblick ----------
   const G = -71, city = buildDiorama(); city.scale.setScalar(17); city.position.set(0, G + 1, -W - 92); root.add(city);

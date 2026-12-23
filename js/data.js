@@ -1,7 +1,6 @@
 // Spieldaten: 40 Felder, Karten, Spielerfarben. Feldnamen sind bewusst englisch (Original-Vorgabe).
-// Preise sind als klassische Grundwerte notiert; M() rechnet sie mal 1,3 und rundet auf volle 10 (mindestens 10).
-export const M = v => Math.max(10, Math.round(v * 13 / 100) * 10);
-export const START_CASH = 2000, GO_CASH = M(200), BAIL = M(50), STATION_RENT = [25, 50, 100, 200].map(M), HOUSES = 32, HOTELS = 12;
+// Preise, Mieten, Karten und Startgeld sind die klassischen Originalwerte.
+export const START_CASH = 1500, GO_CASH = 200, BAIL = 50, STATION_RENT = [25, 50, 100, 200], HOUSES = 32, HOTELS = 12;
 export const COLORS = {
   brown: '#8a4f3a', lightblue: '#a9dcf5', pink: '#c0318c', orange: '#e8842a',
   red: '#d61f35', yellow: '#f7e81f', green: '#1fa654', darkblue: '#0f6cb6',
@@ -13,9 +12,8 @@ export const GROUP_NAMES = {
 export const PLAYER_COLORS = ['#f0403c', '#6670c8', '#2f9e62', '#e08a1e', '#a452b8', '#1f98a8'];
 export const TOKENS = ['Donald', 'Netanyahu', 'The Agent', 'The Tycoon', 'Rabbi Teichtal', 'Lindner', 'Musk', 'The General', 'Kim Jong Un', 'Epstein']; // Reihenfolge wie in js/figures.js
 
-// Pfandwert ist der halbe Grundwert, erst danach wird umgerechnet
-const deed = price => ({ price: M(price), mort: M(price / 2) });
-const st = (name, color, price, cost, rents, note) => ({ type: 'street', name, color, ...deed(price), cost: M(cost), refund: M(cost / 2), rents: rents.map(M), note });
+const deed = price => ({ price, mort: price / 2 }); // Pfandwert ist der halbe Kaufpreis
+const st = (name, color, price, cost, rents, note) => ({ type: 'street', name, color, ...deed(price), cost, refund: cost / 2, rents, note });
 const chest = () => ({ type: 'chest', name: 'Need-to-Know Only', note: 'Du musst es nicht wissen. Du ziehst trotzdem eine Karte.' });
 const chance = () => ({ type: 'chance', name: 'Mossad Decision', note: 'Die Entscheidung ist längst gefallen. Du erfährst sie nur als Letzter.' });
 const station = (name, note) => ({ type: 'station', name, ...deed(200), note });
@@ -25,7 +23,7 @@ export const TILES = [
   st('Mossad Lane', 'brown', 60, 50, [2, 10, 30, 90, 160, 250], 'Sackgasse. Offiziell existiert sie nicht, das Finanzamt kennt sie trotzdem.'),
   chest(),
   st('Netanyahu Court', 'brown', 60, 50, [4, 20, 60, 180, 320, 450], 'Der nächste Gerichtstermin wurde soeben verschoben. Wieder.'),
-  { type: 'tax', name: 'Income Tax', sub: 'Tribute to Israel', amount: M(200), note: 'Der Kassenbeleg ist geschwärzt.' },
+  { type: 'tax', name: 'Income Tax', sub: 'Tribute to Israel', amount: 200, note: 'Der Kassenbeleg ist geschwärzt.' },
   station('South Mossad Station', 'Der Zug fährt pünktlich ab. Niemand verrät, wohin.'),
   st('Bibi Boulevard', 'lightblue', 100, 50, [6, 30, 90, 270, 400, 550], 'Führt seit Jahrzehnten im Kreis und endet immer im Amt.'),
   chance(),
@@ -66,8 +64,8 @@ export const TILES = [
 // Feld 38 ist ein Wendefeld: jede volle Runde wechselt es die Seite. So bleiben es exakt 40 Felder.
 export const SLOT = 38;
 export const SLOT_FACES = {
-  doubt: { type: 'slot', name: 'Luxury Tax', sub: 'Doubt Tax (Bibi & Trump)', amount: M(100), note: 'Fällig für jeden, der kurz gezweifelt hat. Wechselt jede Runde mit „War Damage“.' },
-  war: { type: 'slot', name: 'War Damage', sub: 'Iron Dome Maintenance Fee', amount: M(75), house: M(25), hotel: M(100), note: `${M(75)}M Grundgebühr, dazu ${M(25)}M je Bunker und ${M(100)}M je Command HQ. Wechselt jede Runde mit der „Doubt Tax“.` },
+  doubt: { type: 'slot', name: 'Luxury Tax', sub: 'Doubt Tax (Bibi & Trump)', amount: 100, note: 'Fällig für jeden, der kurz gezweifelt hat. Wechselt jede Runde mit „War Damage“.' },
+  war: { type: 'slot', name: 'War Damage', sub: 'Iron Dome Maintenance Fee', amount: 75, house: 25, hotel: 100, note: `75M Grundgebühr, dazu 25M je Bunker und 100M je Command HQ. Wechselt jede Runde mit der „Doubt Tax“.` },
 };
 export const tileInfo = (id, slot) => (id === SLOT ? { id, ...SLOT_FACES[slot || 'doubt'] } : TILES[id]);
 
@@ -86,39 +84,39 @@ export function fxText([k, v, w]) {
 // fx: [Art, Wert]. Beide Stapel haben die 16 klassischen Kartenwirkungen, dazu kommt die Brit Mila.
 export const CARDS = {
   chest: [
-    { x: 'Spesenabrechnung ging durch. Niemand fragte nach den drei Jetskis.', fx: ['cash', M(200)] },
-    { x: 'Du hast dein eigenes Passwort geknackt. Fortbildungsprämie.', fx: ['cash', M(45)] },
-    { x: 'Zahnarztrechnung: Im Backenzahn steckte ein Mikrofon. Vom Zahnarzt.', fx: ['cash', -M(50)] },
-    { x: 'Der Aktenvernichter hat die Gehaltsliste gefressen. Du profitierst.', fx: ['cash', M(100)] },
-    { x: 'Tarnung aufgeflogen: Du hast als „Tourist“ Socken in Sandalen vergessen.', fx: ['cash', -M(100)] },
+    { x: 'Spesenabrechnung ging durch. Niemand fragte nach den drei Jetskis.', fx: ['cash', 200] },
+    { x: 'Du hast dein eigenes Passwort geknackt. Fortbildungsprämie.', fx: ['cash', 50] },
+    { x: 'Zahnarztrechnung: Im Backenzahn steckte ein Mikrofon. Vom Zahnarzt.', fx: ['cash', -50] },
+    { x: 'Der Aktenvernichter hat die Gehaltsliste gefressen. Du profitierst.', fx: ['cash', 100] },
+    { x: 'Tarnung aufgeflogen: Du hast als „Tourist“ Socken in Sandalen vergessen.', fx: ['cash', -100] },
     { x: 'Immunität! Ein Abgeordneter hat dich aus Versehen mit eingetragen.', fx: ['imm'] },
     { x: 'Deine Akte wurde gefunden. Sie lag offen auf dem Kopierer.', fx: ['jail'] },
     { x: 'Zurück auf Anfang. Die Operation hieß von Beginn an „Probelauf“.', fx: ['goto', 0] },
-    { x: `Geburtstag! Alle kennen dein echtes Datum. Jeder zahlt dir ${M(10)}M.`, fx: ['fromEach', M(10)] },
-    { x: `Bunker-TÜV: ${M(40)}M je Bunker, ${M(115)}M je Command HQ.`, fx: ['repairs', M(40), M(115)] },
-    { x: 'Zweiter Platz beim Trenchcoat-Wettbewerb.', fx: ['cash', M(10)] },
-    { x: 'Beraterhonorar. Der Rat lautete: „Kommt drauf an.“', fx: ['cash', M(25)] },
-    { x: 'Schulgeld für die Agentenakademie. Das Zeugnis ist geheim, auch für dich.', fx: ['cash', -M(150)] },
-    { x: 'Steuerbescheid geschwärzt zurückgeschickt. Es hat funktioniert.', fx: ['cash', M(20)] },
-    { x: 'Deine Tarnidentität wird pensioniert. Ihre Lebensversicherung zahlt an dich.', fx: ['cash', M(100)] },
-    { x: 'Du erbst von einem Onkel, den es laut Akte nie gab.', fx: ['cash', M(100)] },
+    { x: `Geburtstag! Alle kennen dein echtes Datum. Jeder zahlt dir 10M.`, fx: ['fromEach', 10] },
+    { x: `Bunker-TÜV: 40M je Bunker, 115M je Command HQ.`, fx: ['repairs', 40, 115] },
+    { x: 'Zweiter Platz beim Trenchcoat-Wettbewerb.', fx: ['cash', 10] },
+    { x: 'Beraterhonorar. Der Rat lautete: „Kommt drauf an.“', fx: ['cash', 25] },
+    { x: 'Schulgeld für die Agentenakademie. Das Zeugnis ist geheim, auch für dich.', fx: ['cash', -50] },
+    { x: 'Steuerbescheid geschwärzt zurückgeschickt. Es hat funktioniert.', fx: ['cash', 20] },
+    { x: 'Deine Tarnidentität wird pensioniert. Ihre Lebensversicherung zahlt an dich.', fx: ['cash', 100] },
+    { x: 'Du erbst von einem Onkel, den es laut Akte nie gab.', fx: ['cash', 100] },
   ],
   chance: [
     { x: 'Bibi ruft Neuwahlen aus. Zum Spaß. Alle Kandidaten heißen Bibi.', fx: ['goto', 39] },
-    { x: 'Trump verkauft dir einen Deal. Den besten. Du zahlst.', fx: ['cash', -M(15)] },
-    { x: 'Trump verklagt dich, vergisst warum und überweist den Vergleich.', fx: ['cash', M(150)] },
-    { x: 'Mitternachts-Post in Großbuchstaben. Dein Aktienkurs springt.', fx: ['cash', M(50)] },
+    { x: 'Trump verkauft dir einen Deal. Den besten. Du zahlst.', fx: ['cash', -15] },
+    { x: 'Trump verklagt dich, vergisst warum und überweist den Vergleich.', fx: ['cash', 150] },
+    { x: 'Mitternachts-Post in Großbuchstaben. Dein Aktienkurs springt.', fx: ['cash', 50] },
     { x: 'Abfahrt zur nächsten Station. Gehört sie jemandem, zahlst du doppelt.', fx: ['near', 'station'] },
-    { x: 'Zählerablesung! Zum nächsten Werk. Gehört es jemandem: 13-facher Wurf.', fx: ['near', 'utility'] },
+    { x: 'Zählerablesung! Zum nächsten Werk. Gehört es jemandem: 10-facher Wurf.', fx: ['near', 'utility'] },
     { x: 'Falsches Gebäude gestürmt. Drei Felder zurück, leise.', fx: ['back', 3] },
     { x: 'Sie wussten, dass du diese Karte ziehst.', fx: ['jail'] },
     { x: 'Präsidiale Begnadigung, vordatiert und blanko.', fx: ['imm'] },
     { x: 'Schlüsselübergabe in der Safehouse Road. Der Schlüssel passt nirgends.', fx: ['goto', 11] },
-    { x: `Du wurdest zum Pressesprecher ernannt. Beruhige alle mit je ${M(50)}M.`, fx: ['toEach', M(50)] },
+    { x: `Du wurdest zum Pressesprecher ernannt. Beruhige alle mit je 50M.`, fx: ['toEach', 50] },
     { x: 'Codename gewechselt. Beginne die Operation von vorn.', fx: ['goto', 0] },
-    { x: `Koalitionskrise! Renovierung: ${M(25)}M je Bunker, ${M(100)}M je Command HQ.`, fx: ['repairs', M(25), M(100)] },
+    { x: `Koalitionskrise! Renovierung: 25M je Bunker, 100M je Command HQ.`, fx: ['repairs', 25, 100] },
     { x: 'Bowlingabend am Precision Strike Boulevard. Anwesenheit ist Pflicht.', fx: ['goto', 24] },
-    { x: `Mazel Tov – Surprise Brit Mila! Du gehörst jetzt offiziell dazu. Die ganze Familie legt zusammen.`, fx: ['brit', M(50)], art: 'scissors' },
+    { x: `Mazel Tov – Surprise Brit Mila! Du gehörst jetzt offiziell dazu. Die ganze Familie legt zusammen.`, fx: ['brit', 50], art: 'scissors' },
     { x: 'Treffpunkt South Mossad Station, Gleis zwei. Es gibt kein Gleis zwei.', fx: ['goto', 5] },
     { x: 'Dein Kontaktmann sitzt im falschen Zug. Ab zur nächsten Station. Gehört sie jemandem, zahlst du doppelt.', fx: ['near', 'station'] },
   ],
@@ -128,5 +126,5 @@ export const CARDS = {
 export const GLOBAL = {
   shabbat: { icon: '🕯️', title: 'Shabbat Rest', text: 'Eine Runde lang zahlt niemand Miete und niemand kauft oder baut. Alle würfeln und ziehen einfach weiter.' },
   mitzvah: { icon: '🎉', title: 'Bar Mitzvah Season', text: 'Alle feiern! Jeder schenkt 5 % seines Geldes in den Jackpot auf Free Parking und bekommt im nächsten Zug einen Extrawurf.' },
-  brit: { icon: '✂️', title: 'Surprise Brit Mila!', text: `Willkommen im Club! Jeder Mitspieler schenkt ${M(50)}M.` },
+  brit: { icon: '✂️', title: 'Surprise Brit Mila!', text: `Willkommen im Club! Jeder Mitspieler schenkt 50M.` },
 };
