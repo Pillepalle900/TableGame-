@@ -1,25 +1,44 @@
-// Penthouse hoch über Tel Aviv: weißer Hochglanztisch, bodentiefe Panoramafenster auf drei Seiten, ringsum die Skyline.
+// Penthouse hoch über Tel Aviv: weißer Hochglanztisch mit schwarzen Ledersesseln, bodentiefe Panoramafenster auf drei Seiten, ringsum die Skyline.
 import * as THREE from 'three';
 import { canvas, texture, stoneCanvas } from './textures.js';
 import { buildDiorama } from './diorama.js';
 
-export const TABLE_Y = -.12;
+export const TABLE_Y = -.12, FLOOR = -15, TABLE = 45; // Höhe der Tischplatte und des Bodens, Kantenlänge des Tischs
+// Teile [Geometrie, x, y, z, rx, ry, rz] zu einem Netz verbinden, damit Möbel nur wenige Zeichenaufrufe kosten
+function merge(list) {
+  const out = { position: [], normal: [], uv: [] }, m = new THREE.Matrix4(), e = new THREE.Euler();
+  for (const [g, x = 0, y = 0, z = 0, a = 0, b = 0, c = 0] of list) { const k = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m.makeRotationFromEuler(e.set(a, b, c)).setPosition(x, y, z)); for (const n in out) for (const v of k.attributes[n].array) out[n].push(v); }
+  const G = new THREE.BufferGeometry(); for (const n in out) G.setAttribute(n, new THREE.Float32BufferAttribute(out[n], n === 'uv' ? 2 : 3)); return G;
+}
+// Konferenzsessel: gestepptes schwarzes Leder, Chromrahmen, Drehkreuz auf Rollen. Vorn ist +z, Ursprung am Boden unter dem Sitz.
+let seatKit; export function buildChair() {
+  seatKit ??= (() => {
+    const L = [], M = [], roll = (w, r) => new THREE.CapsuleGeometry(r, w, 4, 10).rotateZ(Math.PI / 2).scale(1, 1, .62), rod = (a, b, r = .16) => { const p = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(p), g = new THREE.CylinderGeometry(r, r, d.length(), 10); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return [g, p.x + (b[0] - a[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; };
+    for (let i = 0; i < 6; i++) L.push([roll(5.6, .62).rotateX(Math.PI / 2), 0, 8.75 - .02 * i, -2.6 + i * 1.08]); // Sitzfläche
+    for (let i = 0; i < 10; i++) { const t = i / 9; L.push([roll(5.6 - t * .5, .66), 0, 9.6 + i * 1.12, -3.35 - t * 1.15 - .5 * Math.sin(t * Math.PI), -.12]); } // Rückenlehne
+    for (const s of [-1, 1]) { M.push(rod([s * 3.35, 8.6, 3], [s * 3.35, 8.6, -3.1]), rod([s * 3.35, 8.6, -3.1], [s * 3.25, 14.5, -4.35]), rod([s * 3.25, 14.5, -4.35], [s * 3.05, 20.2, -4.55]), rod([s * 3.6, 8.6, 1.6], [s * 3.75, 11.3, 1.4]), rod([s * 3.6, 8.6, -2.4], [s * 3.75, 11.3, -2.6])); L.push([new THREE.CapsuleGeometry(.36, 4.4, 4, 10).rotateX(Math.PI / 2), s * 3.75, 11.45, -.6]); }
+    M.push(rod([-3.05, 20.2, -4.55], [3.05, 20.2, -4.55]), [new THREE.CylinderGeometry(.42, .42, 7, 16), 0, 4.8, 0], [new THREE.CylinderGeometry(.75, .75, 1.6, 16), 0, 7.6, 0]);
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * .4 + .3, x = Math.sin(a), z = Math.cos(a); M.push(rod([0, 1.7, 0], [x * 3.7, 1, z * 3.7], .3)); L.push([new THREE.SphereGeometry(.55, 12, 8), x * 3.7, .55, z * 3.7]); }
+    return [[merge(L), new THREE.MeshStandardMaterial({ color: '#17181b', roughness: .42 })], [merge(M), new THREE.MeshStandardMaterial({ color: '#c9ced3', metalness: 1, roughness: .18 })]];
+  })();
+  const g = new THREE.Group(); for (const [geo, m] of seatKit) { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); } return g;
+}
 export function buildRoom(aniso, mirror) {
   const root = new THREE.Group(), mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...o });
   const add = (geo, m, x, y, z, p = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; }, box = (w, h, d, m, x, y, z, p) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
   const q = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(4711), C = new THREE.Color(), m4 = new THREE.Matrix4();
-  const F = -15, W = 52, H = 38; // Bodenhöhe, halbe Raumbreite, Raumhöhe
+  const F = FLOOR, W = 52, H = 44; // Bodenhöhe, halbe Raumbreite, Raumhöhe
   const rounded = (w, d, r) => { const s = new THREE.Shape(), a = w / 2, b = d / 2; s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0); s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2); s.lineTo(-a + r, b); s.absarc(-a + r, b - r, r, Math.PI / 2, Math.PI); s.lineTo(-a, -b + r); s.absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5); return s; };
 
-  // ---------- Konferenztisch: weißer Klavierlack auf zwei Chromfüßen ----------
-  const lacquer = mat('#f4f6f8', { roughness: .16 }), T = 45, chrome = mat('#cfd5da', { metalness: 1, roughness: .16 }), white = mat('#f6f7f8', { roughness: .32 });
-  const top = add(new THREE.ShapeGeometry(rounded(T, T, 5), 24).rotateX(-Math.PI / 2), mirror.apply(mat('#eef1f4', { roughness: .22 })), 0, TABLE_Y, 0); top.receiveShadow = true;
-  const slab = add(new THREE.ExtrudeGeometry(rounded(T, T, 5), { depth: .9, bevelEnabled: true, bevelSize: .16, bevelThickness: .16, bevelSegments: 4, curveSegments: 24 }).rotateX(Math.PI / 2), lacquer, 0, TABLE_Y - .17, 0);
-  for (const x of [-11, 11]) { box(1.1, -F - 1.4, 17, white, x, (F + TABLE_Y - 1.4) / 2, 0); box(8, .5, 22, chrome, x, F + .25, 0); }
+  // ---------- Konferenztisch: weißer Klavierlack auf massivem Mittelfuß ----------
+  const lacquer = mat('#f4f6f8', { roughness: .16 }), T = TABLE, white = mat('#f6f7f8', { roughness: .32 });
+  const top = add(new THREE.ShapeGeometry(rounded(T, T, 7.5), 24).rotateX(-Math.PI / 2), mirror.apply(mat('#eef1f4', { roughness: .22 })), 0, TABLE_Y, 0); top.receiveShadow = true;
+  const slab = add(new THREE.ExtrudeGeometry(rounded(T, T, 7.5), { depth: .9, bevelEnabled: true, bevelSize: .16, bevelThickness: .16, bevelSegments: 4, curveSegments: 24 }).rotateX(Math.PI / 2), lacquer, 0, TABLE_Y - .17, 0);
+  { const f = new THREE.ExtrudeGeometry(rounded(21, 21, 6), { depth: -F - 1.4, bevelEnabled: false, curveSegments: 16 }).rotateX(Math.PI / 2), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .16 * Math.abs(p.getY(i)) / 13.6; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } f.computeVertexNormals(); add(f, lacquer, 0, TABLE_Y - 1.3, 0); }
 
   // ---------- Raum ----------
   const floor = texture(stoneCanvas(), aniso); floor.wrapS = floor.wrapT = THREE.RepeatWrapping; floor.repeat.set(4, 4);
-  add(new THREE.PlaneGeometry(W * 2, W * 2).rotateX(-Math.PI / 2), mat('#fff', { map: floor, roughness: .2, metalness: .05 }), 0, F, 0);
+  add(new THREE.PlaneGeometry(W * 2, W * 2).rotateX(-Math.PI / 2), mat('#8b929b', { map: floor, roughness: .16, metalness: .12 }), 0, F, 0);
   const blob = texture(canvas(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(20,28,38,.6)'); r.addColorStop(.55, 'rgba(20,28,38,.4)'); r.addColorStop(1, 'rgba(20,28,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); })), shade = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false });
   add(new THREE.PlaneGeometry(74, 74).rotateX(-Math.PI / 2), shade, 0, F + .06, 0);
   // Decke und Rückwand sind nur von innen sichtbar, damit die Kamera auch von außen freie Sicht hat
@@ -34,21 +53,20 @@ export function buildRoom(aniso, mirror) {
   plane(33, 17, 20, F + 21, W - .3, Math.PI, white); plane(32, 16, 20, F + 21, W - .4, Math.PI, new THREE.MeshBasicMaterial({ map: pic }));
   box(40, 5, 7, white, 20, F + 4.5, W - 5); box(40, .4, 7.4, oak, 20, F + 7.2, W - 5);
 
-  // ---------- Bodentiefe Fenster: schmale Profile, kaum sichtbares Glas ----------
-  const frame = mat('#dde2e6', { metalness: .25, roughness: .35, emissive: '#aab4bc', emissiveIntensity: .25 }), glass = new THREE.MeshStandardMaterial({ color: '#dff0fa', transparent: true, opacity: .07, roughness: .04, metalness: .3, depthWrite: false });
+  // ---------- Bodentiefe Fenster: dunkle Profile, kaum sichtbares Glas ----------
+  const frame = mat('#2b2e33', { metalness: .5, roughness: .4 }), glass = new THREE.MeshStandardMaterial({ color: '#dff0fa', transparent: true, opacity: .07, roughness: .04, metalness: .3, depthWrite: false });
   for (const [x, z, r] of [[0, -W, 0], [-W, 0, Math.PI / 2], [W, 0, -Math.PI / 2]]) {
     const S = new THREE.Group(); S.position.set(x, F, z); S.rotation.y = r; root.add(S);
     box(W * 2, .35, .8, frame, 0, .17, 0, S); box(W * 2, .6, .8, frame, 0, H - .3, 0, S); for (let i = 0; i <= 6; i++) box(i % 6 ? .32 : .9, H, .7, frame, -W + i * W / 3, H / 2, 0, S);
     add(new THREE.PlaneGeometry(W * 2, H), glass, 0, H / 2, 0, S).renderOrder = 2;
   }
 
-  // ---------- Weiße Schalenstühle rund um den Tisch ----------
-  const pad = mat('#aeb7bf', { roughness: .9 }), shell = (() => { const g = new THREE.CylinderGeometry(4.3, 3.7, 9, 28, 6, true, Math.PI * .62, Math.PI * .76), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = (p.getY(i) + 4.5) / 9; p.setZ(i, p.getZ(i) * (1 + y * y * .22)); } g.computeVertexNormals(); return g; })(), shellM = mat('#f7f8f9', { roughness: .28, side: THREE.DoubleSide });
-  for (let k = 0; k < 4; k++) for (const o of [-10.5, 10.5]) {
-    const S = new THREE.Group(), a = k * Math.PI / 2; S.position.set(Math.sin(a) * 28.5 + Math.cos(a) * o, F, Math.cos(a) * 28.5 - Math.sin(a) * o); S.rotation.y = a + Math.PI; root.add(S);
-    add(shell, shellM, 0, 13, 0, S); add(new THREE.CylinderGeometry(3.7, 3.3, 1.3, 28), pad, 0, 8.7, 0, S); add(new THREE.CylinderGeometry(.35, .35, 8, 12), chrome, 0, 4, 0, S);
-    for (let i = 0; i < 5; i++) { const l = box(.5, .35, 4, chrome, Math.sin(i * 1.2566) * 2, .5, Math.cos(i * 1.2566) * 2, S); l.rotation.y = i * 1.2566; } add(new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2), shade, 0, .1, 0, S);
-  }
+  // ---------- Spielzubehör auf den Tischecken ----------
+  const lathe = p => new THREE.LatheGeometry(p.map(a => new THREE.Vector2(...a)), 20), pawn = lathe([[0, 0], [.5, 0], [.5, .14], [.36, .24], [.2, .5], [.16, .95], [.3, 1.05], [.16, 1.12], [.27, 1.3], [.28, 1.45], [.18, 1.62], [0, 1.68]]), rook = lathe([[0, 0], [.52, 0], [.52, .16], [.34, .28], [.26, .9], [.42, 1.05], [.42, 1.4], [.3, 1.4], [.3, 1.25], [0, 1.25]]), coin = new THREE.CylinderGeometry(.62, .62, .15, 24), Y = TABLE_Y;
+  const props = [['#2b62c4', [[pawn, 16.6, Y, -17.3], [rook, 17.9, Y, -15.7]]], ['#c22531', [[pawn, -16.4, Y, 17.2], [rook, -17.8, Y, 16]]], ['#2e8b45', [[rook, 17.2, Y, 16.2], [pawn, 18.4, Y, 17]]], ['#6b3fb0', [[rook, -17.4, Y, -16], [pawn, -16.2, Y, -17.4], [rook, -18.6, Y, -14.6]]], ['#e2b13c', Array.from({ length: 16 }, (_, i) => [coin, i < 10 ? 15.4 : 16.7, Y + .08 + (i < 10 ? i : i - 10) * .16, i < 10 ? 18.2 : 18.6])], ['#c3c8ce', Array.from({ length: 9 }, (_, i) => [coin, -15, Y + .08 + i * .16, -18.4])]];
+  for (const [c, l] of props) { const o = add(merge(l), mat(c, c === '#e2b13c' || c === '#c3c8ce' ? { metalness: .9, roughness: .25 } : { roughness: .22 }), 0, 0, 0); o.castShadow = o.receiveShadow = true; }
+  const cube = new THREE.BoxGeometry(.95, .95, .95), pips = texture(canvas(64, 64, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#20242a'; for (const [x, y] of [[16, 16], [48, 16], [32, 32], [16, 48], [48, 48]]) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); } }));
+  [['#19a0b4', -18.8, 14.4, .4], ['#e04848', 14.6, -18.6, 1.1], ['#8a5ad6', 18.9, 14.3, .7], ['#e9c23a', -14.4, 18.8, .2]].forEach(([c, x, z, a]) => { const o = add(cube, mat(c, { map: pips, roughness: .25 }), x, Y + .475, z); o.rotation.y = a; o.castShadow = true; });
   // Große Pflanzen in weißen Kübeln in den Ecken
   const leafM = mat('#4d7a3f', { side: THREE.DoubleSide }), leafG = new THREE.PlaneGeometry(1.3, 10, 2, 8); { const p = leafG.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + 5) / 10; p.setXYZ(i, p.getX(i) * Math.sin(Math.PI * (.08 + t * .9)), t * 7.5 - t * t * 3.6, t * t * 7); } leafG.computeVertexNormals(); }
   for (const [x, z] of [[-W + 8, -W + 8], [W - 8, -W + 8], [-W + 8, W - 8]]) { add(new THREE.CylinderGeometry(3.2, 2.4, 7, 32), white, x, F + 3.5, z); for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(.22, .3, 9, 6), mat('#7b6a4c'), x + Math.cos(i * 1.7) * .8, F + 11, z + Math.sin(i * 1.7) * .8); for (let i = 0; i < 22; i++) { const l = add(leafG, leafM, x, F + 12 + (i % 4) * 1.6, z); l.rotation.order = 'YXZ'; l.rotation.y = i * 2.4; } }

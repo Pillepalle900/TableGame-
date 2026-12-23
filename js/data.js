@@ -1,7 +1,7 @@
 // Spieldaten: 40 Felder, Karten, Spielerfarben. Feldnamen sind bewusst englisch (Original-Vorgabe).
 // Preise sind als klassische Grundwerte notiert; M() rechnet sie mal 1,3 und rundet auf volle 10 (mindestens 10).
 export const M = v => Math.max(10, Math.round(v * 13 / 100) * 10);
-export const START_CASH = M(1500), GO_CASH = M(200), BAIL = M(50), STATION_RENT = [25, 50, 100, 200].map(M), HOUSES = 32, HOTELS = 12;
+export const START_CASH = 2000, GO_CASH = M(200), BAIL = M(50), STATION_RENT = [25, 50, 100, 200].map(M), HOUSES = 32, HOTELS = 12;
 export const COLORS = {
   brown: '#8a4f3a', lightblue: '#a9dcf5', pink: '#c0318c', orange: '#e8842a',
   red: '#d61f35', yellow: '#f7e81f', green: '#1fa654', darkblue: '#0f6cb6',
@@ -11,7 +11,7 @@ export const GROUP_NAMES = {
   red: 'Rot', yellow: 'Gelb', green: 'Grün', darkblue: 'Dunkelblau',
 };
 export const PLAYER_COLORS = ['#f0403c', '#6670c8', '#2f9e62', '#e08a1e', '#a452b8', '#1f98a8'];
-export const TOKENS = ['Bibi', 'Trump', 'Mossad Operative', 'Iron Dome', 'F-35 Jet', 'Surveillance Drone', 'Command Vehicle', 'Mossad Eagle'];
+export const TOKENS = ['Donald', 'Netanyahu', 'The Agent', 'The Tycoon', 'Rabbi Teichtal', 'Lindner', 'Musk', 'The General', 'Kim Jong Un', 'Epstein']; // Reihenfolge wie in js/figures.js
 
 // Pfandwert ist der halbe Grundwert, erst danach wird umgerechnet
 const deed = price => ({ price: M(price), mort: M(price / 2) });

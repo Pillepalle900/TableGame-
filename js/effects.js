@@ -72,7 +72,7 @@ export class Effects {
   // Banner aus Stoff, das vor der Kamera aufspringt und weht
   async banner(text, secs = 2.6, sub = '') {
     const w = this.w, cam = w.camera, z = -5, H = -2 * z * w.tan, wide = Math.min(H * cam.aspect * .92, H * 1.15), geo = new THREE.PlaneGeometry(1, .3, 40, 4), m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: texture(bannerCanvas(text, sub)), transparent: true, toneMapped: false, fog: false, depthTest: false, side: THREE.DoubleSide })), p = geo.attributes.position;
-    m.renderOrder = 12; m.position.set(0, H * (cam.aspect < 1 ? .2 : .24), z); cam.add(m);
+    m.renderOrder = 12; m.position.set(0, H * -.27, z); cam.add(m);
     this.#run(secs + 1.2, () => { for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 9 - this.time * 4) * .022); } p.needsUpdate = true; }, () => {});
     await w.tween(.55, k => { m.scale.setScalar(Math.max(.01, wide * back(k))); m.rotation.z = (1 - k) * -.5; }, k => k); await w.wait(secs); await w.tween(.35, k => { m.scale.set(wide * (1 + k * .15), Math.max(.01, wide * (1 - k)), 1); m.material.opacity = 1 - k; });
     cam.remove(m); geo.dispose(); m.material.map.dispose(); m.material.dispose();

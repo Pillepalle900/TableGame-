@@ -50,14 +50,14 @@ async function drain() {
     const [state, ev] = queue.shift(), show = view && world.tokens.length && queue.length < 3 && !document.hidden;
     if (show) { render(); for (const e of ev) await animate(e, state); }
     const first = !view; view = state; world.sync(view);
-    if (first) { world.look('home', 1.6); if (view.phase !== 'over') await notice(turnText(view.cur), view.cur); }
+    if (first) { world.look('orbit', 1.6); render(); await sleep(2300); if (view.phase !== 'over') { world.look('player', 3.2, false, view.cur); await notice(turnText(view.cur), view.cur, 1500); } world.look('home', 3); }
     else if (show && ev.some(e => !['cash', 'note', 'turn', 'cancel', 'reject', 'pot', 'bid', 'pass'].includes(e.t)) && !queue.length) { world.look('home', 3); render(); await sleep(650); }
   }
   topView = false; busy = false; render();
 }
 const turnText = i => (mode !== 'local' && i === me ? 'Du bist am Zug.' : `${view.players[i].name} ist am Zug.`);
-// Kurzes Hinweisfenster in der Farbe des Spielers, dahinter wird das Bild unscharf
-async function notice(text, p, ms = 1250, sound = 'note') { if (sound) sfx.play(sound); const A = $('alert'); A.style.setProperty('--pc', PLAYER_COLORS[p]); A.querySelector('p').textContent = text; A.hidden = false; document.body.classList.add('blur'); await sleep(ms); A.hidden = true; document.body.classList.remove('blur'); await sleep(180); }
+// Kurzes Hinweisfenster in der Farbe des Spielers; mit blur mittig vor unscharfem Bild, sonst tief, damit die Figuren sichtbar bleiben
+async function notice(text, p, ms = 1250, sound = 'note', blur = false) { if (sound) sfx.play(sound); const A = $('alert'); A.style.setProperty('--pc', PLAYER_COLORS[p]); A.querySelector('p').textContent = text; A.hidden = false; A.classList.toggle('low', !blur); document.body.classList.toggle('blur', blur); await sleep(ms); A.hidden = true; document.body.classList.remove('blur'); await sleep(180); }
 // Erklärung am unteren Rand, während im Bild die große Animation läuft
 async function caption(k, run) { const g = GLOBAL[k], C = $('caption'); C.innerHTML = `<h2>${g.icon} ${g.title}</h2><p>${g.text}</p>`; C.hidden = false; try { await run; } finally { C.hidden = true; } }
 // Betrag schwebt neben der Spieleranzeige hoch
@@ -69,8 +69,8 @@ async function animate(e) {
   if (e.t === 'roll') { world.active = e.p; await world.rollDice(e.d, e.seed); view.dice = e.d; }
   else if (e.t === 'move') { view.players[e.p].pos = e.to; await world.moveToken(e.p, e.from, e.to, e.back); }
   else if (e.t === 'jail') { await world.jail(e.p); view.players[e.p].held = true; view.players[e.p].pos = 10; render(); }
-  else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000); await p; card = null; render(); }
-  else if (e.t === 'note') await notice(e.m, e.p, 1500);
+  else if (e.t === 'card') { card = e; const p = world.showCard(e.deck, e.i, mine(e.p) ? 20000 : 5000, e.p); await p; card = null; render(); }
+  else if (e.t === 'note') await notice(e.m, e.p, 1500, 'note', true);
   else if (e.t === 'pay') { if (e.from !== null) sfx.music(e.to === null ? 'payBank' : 'payPlayer'); await world.pay(e.from, e.to, e.n); }
   else if (e.t === 'cash') { const q = view.players[e.p]; q.cash += e.n; world.money(e.p, q.cash); sfx.play(e.n > 0 ? 'cash' : 'pay'); render(); float(e.p, e.n); }
   else if (e.t === 'land') await world.land(e.id, arrival(e), PLAYER_COLORS[e.p]);
@@ -82,12 +82,12 @@ async function animate(e) {
   else if (e.t === 'buy') { await world.buy(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; }
   else if (e.t === 'auction') { view.auction = null; if (dlg.open) dlg.close(); await world.auction(e.id); await notice(`${TILES[e.id].name} wird versteigert.`, view.cur, 1300, ''); }
   else if (e.t === 'bid') { if (view.auction) Object.assign(view.auction, { bid: e.n, by: e.p }); await world.bid(e.p); }
-  else if (e.t === 'pass') sfx.play('cancel');
+  else if (e.t === 'pass') await world.pass(e.p);
   else if (e.t === 'sold') { if (dlg.open) dlg.close(); await world.sold(e.p, e.id, view); view.own[e.id] = { o: e.p, h: 0, m: false }; await notice(`${view.players[e.p].name} ersteigert ${TILES[e.id].name} für ${e.n}M.`, e.p, 1500, ''); }
   else if (e.t === 'unsold') { if (dlg.open) dlg.close(); await world.unsold(); await notice(`Keine Gebote. ${TILES[e.id].name} bleibt bei der Bank.`, view.cur, 1500, ''); }
-  else if (e.t === 'offer') await world.offer(e.ids);
+  else if (e.t === 'offer') await world.offer(e.ids, e.from, e.to);
   else if (e.t === 'deal') await world.deal(e.from, e.to, e.ids, view);
-  else if (e.t === 'reject') { sfx.play('reject'); await notice(`${view.players[e.p].name} lehnt ab.`, e.p, 1100, ''); }
+  else if (e.t === 'reject') { world.reject(e.p, view.trade?.from); await notice(`${view.players[e.p].name} lehnt ab.`, e.p, 1100, ''); }
   else if (e.t === 'cancel') sfx.play('cancel');
   else if (e.t === 'build') await peek(world.build(e.id, e.h, view));
   else if (e.t === 'sell') await peek(world.sell(e.id, e.h, view));
@@ -99,7 +99,7 @@ async function animate(e) {
   else if (e.t === 'luck') { e.who.forEach(i => { view.players[i].luck = true; }); render(); await world.luck(e.who); }
   else if (e.t === 'brit') await caption('brit', world.brit(e.p));
   else if (e.t === 'flip') await world.flip(e.slot);
-  else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.look('home', 2.4); world.turn(e.p); render(); await notice(turnText(e.p), e.p, 1250, ''); }
+  else if (e.t === 'turn') { view.cur = e.p; view.phase = 'roll'; view.again = false; world.active = e.p; world.turn(e.p); render(); await notice(turnText(e.p), e.p, 1350, ''); }
   else if (e.t === 'bankrupt') { await world.bankrupt(e.p, view); await notice(`${view.players[e.p].name} ist bankrott.`, e.p, 1800, ''); }
   else if (e.t === 'win') { sfx.stopMusic(); await world.win(e.p, view.players[e.p].name); await notice(`${view.players[e.p].name} gewinnt!`, e.p, 2500, ''); }
 }
@@ -112,6 +112,7 @@ function render() {
   const v = view, p = v.players[v.cur], my = mine(v.cur), lock = busy || waiting || !!v.trade || !!v.auction, over = v.phase === 'over';
   document.body.style.setProperty('--pc', PLAYER_COLORS[mode === 'local' ? v.cur : me]);
   $('players').innerHTML = v.players.map((q, i) => `<button class="pl ${i === v.cur ? 'cur' : ''} ${q.out ? 'out' : ''}" style="--c:${PLAYER_COLORS[i]}" data-player="${i}" aria-label="${esc(q.name)}, ${q.cash}M${q.luck ? ', ein Extrawurf' : ''}, Besitz ansehen"><span class="n">${esc(q.name)}${mode !== 'local' && i === me ? ' (du)' : ''}${q.held ? ' · in Haft' : ''}${q.luck ? ' · 🎲 +1' : ''}${!q.on && !q.out ? ' · offline' : ''}</span><span class="m"><img src="${world.icons[q.tok]}" alt=""><span>${q.cash}M</span></span></button>`).join('');
+  v.players.forEach((q, i) => world.cast.label(i, q.name, q.cash, PLAYER_COLORS[i], i === v.cur && !over));
   let hint = ''; const B = [], btn = (a, ic, label, on = true, main) => B.push(`<button data-act="${a}" class="${main ? 'main' : ''}" aria-label="${label}" ${on ? '' : 'disabled'}>${svg(ic)}</button>`);
   if (card) { if (mine(card.p)) btn('card', 'check', 'Verstanden', true, true); }
   else if (over) { hint = `${v.players[v.winner].name} gewinnt das Spiel!`; btn('lobby', 'dice', 'Neues Spiel', true, true); btn('mylist', 'list', 'Besitz'); }
@@ -229,7 +230,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') soundBox(fal
 $('b-top').onclick = () => { if (busy) return; topView = !topView; sfx.play('view'); world.look(topView ? 'top' : 'home'); };
 
 // ---------- Startbildschirm ----------
-let slot = 0, toks = [0, 1, 2, 3, 4, 5], lobbySeats = [], myTok = Math.min(7, Math.max(0, +(store.get('tok') ?? 0) || 0));
+let slot = 0, toks = [0, 1, 2, 3, 4, 5], lobbySeats = [], myTok = Math.min(TOKENS.length - 1, Math.max(0, +(store.get('tok') ?? 0) || 0));
 const defaults = ['Anna', 'Ben', 'Clara', 'David', 'Ella', 'Finn'], local = () => !$('lobby-main').hidden;
 const fail = m => { sfx.play('error'); $('lobby-err').textContent = m; $('lobby-err').hidden = false; $('lobby-main').hidden = false; $('lobby-room').hidden = true; link?.close(); link = null; mode = null; busyLobby(false); picker(); };
 const busyLobby = on => { $('b-host').disabled = on; $('f-online').querySelector('.btn:not(#b-host)').disabled = on; $('b-host').textContent = on ? 'Verbinde …' : 'Raum erstellen'; };
@@ -237,7 +238,8 @@ const busyLobby = on => { $('b-host').disabled = on; $('f-online').querySelector
 function picker() {
   if (!world) return; const L = local(), n = +$('count').value, cur = L ? toks[slot] : lobbySeats[me]?.tok, used = L ? toks.slice(0, n) : lobbySeats.map(s => s.tok);
   $('figs-for').textContent = L ? `Figur für ${$('names').querySelectorAll('input')[slot]?.value || `Spieler ${slot + 1}`}` : 'Wähle deine Figur';
-  $('picker').innerHTML = TOKENS.map((t, i) => `<button type="button" class="fig ${i === cur ? 'on' : ''}" data-fig="${i}" aria-pressed="${i === cur}" ${i !== cur && used.includes(i) ? 'disabled' : ''}><img src="${world.icons[i]}" alt=""><span>${t}</span></button>`).join('');
+  $('picker').innerHTML = TOKENS.map((t, i) => `<button type="button" class="fig ${i === cur ? 'on' : ''}" data-fig="${i}" aria-pressed="${i === cur}" ${i !== cur && used.includes(i) ? 'disabled' : ''}><img src="${world.fulls[i]}" alt=""><span>${t}</span></button>`).join('');
+  world.lobby(used);
 }
 $('picker').onclick = e => { const b = e.target.closest('[data-fig]'); if (!b) return; const i = +b.dataset.fig; sfx.play('token'); if (local()) { toks[slot] = i; if (slot === 0) { myTok = i; store.set('tok', i); } nameInputs(); } else { store.set('tok', i); link?.pick(i); } };
 function nameInputs() {
@@ -276,7 +278,7 @@ addEventListener('beforeunload', e => { if ((mode === 'host' || mode === 'client
 // ---------- Start ----------
 await Promise.all(['400 20px Jost', '500 20px Jost', '600 20px Jost', '300 20px Lato', '400 20px Lato'].map(f => document.fonts.load(f).catch(() => {})));
 try {
-  world = new World($('stage'), { onTile: id => { if (view && !busy) tileDialog(id); } });
+  world = new World($('stage'), { tags: $('tags'), onTile: id => { if (view && !busy) tileDialog(id); } });
   world.onCard = () => render(); if (toks.indexOf(myTok) > 0) toks[toks.indexOf(myTok)] = toks[0]; toks[0] = myTok; nameInputs();
   window.__game = { world, get S() { return S; }, get view() { return view; }, get busy() { return busy; }, load(s) { startLocal(s); } };
   $('loading').remove();

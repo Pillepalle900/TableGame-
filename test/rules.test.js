@@ -29,7 +29,7 @@ test('Kaufen und Zugreihenfolge', () => {
   assert.equal(act(S, 1, { t: 'roll' }), null);
   act(S, 0, { t: 'roll' }, dice(1, 2));
   assert.equal(act(S, 0, { t: 'roll' }), null);
-  assert.ok(act(S, 0, { t: 'buy' })); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 1950 - 80);
+  assert.ok(act(S, 0, { t: 'buy' })); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 2000 - 80);
   assert.ok(act(S, 0, { t: 'end' })); assert.equal(S.cur, 1);
 });
 test('Gleichmäßig bauen, keine Hypothek auf bebauter Gruppe', () => {
@@ -46,11 +46,11 @@ test('Dreimal Pasch führt ins Holding', () => {
 });
 test('Holding: Kaution, Pasch, dritter Fehlversuch', () => {
   let S = game(); Object.assign(S.players[0], { pos: 10, held: true });
-  act(S, 0, { t: 'bail' }); assert.equal(S.players[0].cash, 1880); assert.equal(S.players[0].held, false);
+  act(S, 0, { t: 'bail' }); assert.equal(S.players[0].cash, 1930); assert.equal(S.players[0].held, false);
   S = game(); Object.assign(S.players[0], { pos: 10, held: true });
   act(S, 0, { t: 'roll' }, dice(5, 5)); assert.equal(S.players[0].pos, 20); assert.equal(S.again, false);
   S = game(); Object.assign(S.players[0], { pos: 10, held: true, tries: 2 });
-  act(S, 0, { t: 'roll' }, dice(4, 6)); assert.equal(S.players[0].pos, 20); assert.equal(S.players[0].cash, 1880);
+  act(S, 0, { t: 'roll' }, dice(4, 6)); assert.equal(S.players[0].pos, 20); assert.equal(S.players[0].cash, 1930);
 });
 test('Schulden: Verpfänden rettet, sonst Bankrott an Gläubiger', () => {
   const mk = () => { const S = game(); give(S, 1, 39, 37); give(S, 0, 5); S.players[0].cash = 20; S.players[0].pos = 36; return S; };
@@ -62,10 +62,10 @@ test('Schulden: Verpfänden rettet, sonst Bankrott an Gläubiger', () => {
 });
 test('War Damage zählt Gebäude, Feld wechselt jede Runde', () => {
   const S = game(); give(S, 0, 1, 3); S.own[1].h = 4; S.own[3].h = 5; S.players[0].pos = 35;
-  act(S, 0, { t: 'roll' }, dice(1, 2)); assert.equal(S.players[0].cash, 1820); act(S, 0, { t: 'end' });
+  act(S, 0, { t: 'roll' }, dice(1, 2)); assert.equal(S.players[0].cash, 1870); act(S, 0, { t: 'end' });
   S.players[1].pos = 17; act(S, 1, { t: 'roll' }, dice(1, 2)); act(S, 1, { t: 'end' });
   assert.equal(S.slot, 'war'); S.players[0].pos = 35;
-  act(S, 0, { t: 'roll' }, dice(1, 2)); assert.equal(S.players[0].cash, 1820 - 100 - 4 * 30 - 130);
+  act(S, 0, { t: 'roll' }, dice(1, 2)); assert.equal(S.players[0].cash, 1870 - 100 - 4 * 30 - 130);
 });
 test('Handel', () => {
   const S = game(); give(S, 0, 1); give(S, 1, 3);
@@ -73,7 +73,7 @@ test('Handel', () => {
   assert.ok(act(S, 0, { t: 'trade', deal })); assert.equal(act(S, 0, { t: 'roll' }), null);
   assert.equal(act(S, 0, { t: 'reply', yes: true }), null);
   act(S, 1, { t: 'reply', yes: true });
-  assert.equal(S.own[1].o, 1); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 1850);
+  assert.equal(S.own[1].o, 1); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 1900);
   assert.equal(tradeValid(S, 0, { ...deal, give: [3], get: [1], pay: 1e9 }), false);
   assert.equal(tradeValid(S, 0, { to: 1, give: [3], get: [], pay: -5, ask: 0 }), false);
 });
@@ -82,7 +82,7 @@ const toRound3 = (S, ...r) => { Object.assign(S, { cur: S.players.length - 1, ro
 test('Shabbat Rest: eine Runde ohne Miete, Kauf, Bau und Handel', () => {
   const S = game(); give(S, 1, 1, 3); give(S, 0, 6, 8, 9);
   assert.ok(toRound3(S, 0, 0).some(e => e.t === 'shabbat')); assert.equal(S.shabbat, true);
-  const ev = act(S, 0, { t: 'roll' }, dice(1, 2)); assert.ok(ev.some(e => e.t === 'shalom' && e.to === 1)); assert.equal(S.players[0].cash, 1950);
+  const ev = act(S, 0, { t: 'roll' }, dice(1, 2)); assert.ok(ev.some(e => e.t === 'shalom' && e.to === 1)); assert.equal(S.players[0].cash, 2000);
   assert.equal(canBuild(S, 0, 6), false); assert.equal(act(S, 0, { t: 'trade', deal: { to: 1, give: [6], get: [1], pay: 0, ask: 0 } }), null);
   act(S, 0, { t: 'end' }); act(S, 1, { t: 'roll' }, dice(2, 3)); assert.equal(canBuy(S), false); assert.equal(act(S, 1, { t: 'buy' }), null);
   assert.ok(act(S, 1, { t: 'end' }, () => .1).some(e => e.t === 'shabbatEnd')); assert.equal(S.shabbat, false);
@@ -90,9 +90,9 @@ test('Shabbat Rest: eine Runde ohne Miete, Kauf, Bau und Handel', () => {
 });
 test('Bar Mitzvah: 5 % in den Jackpot, genau ein Extrawurf, Free Parking zahlt aus', () => {
   const S = game(3); S.players[1].cash = 390; toRound3(S, 0, .9);
-  assert.deepEqual(S.players.map(p => p.cash), [1850, 370, 1850]); assert.equal(S.jackpot, 220); assert.ok(S.players.every(p => p.luck));
+  assert.deepEqual(S.players.map(p => p.cash), [1900, 370, 1900]); assert.equal(S.jackpot, 220); assert.ok(S.players.every(p => p.luck));
   S.players[0].pos = 17; act(S, 0, { t: 'roll' }, dice(1, 2));
-  assert.equal(S.players[0].cash, 2070); assert.equal(S.jackpot, 0); assert.equal(S.again, 'luck'); assert.equal(act(S, 0, { t: 'end' }), null);
+  assert.equal(S.players[0].cash, 2120); assert.equal(S.jackpot, 0); assert.equal(S.again, 'luck'); assert.equal(act(S, 0, { t: 'end' }), null);
   S.players[0].pos = 0; act(S, 0, { t: 'roll' }, dice(4, 6)); assert.equal(S.again, false); assert.ok(act(S, 0, { t: 'end' }));
 });
 test('Extrawurf bleibt in Haft aufgespart und kommt nach dem Pasch', () => {
@@ -104,7 +104,7 @@ test('Extrawurf bleibt in Haft aufgespart und kommt nach dem Pasch', () => {
 test('Brit Mila: 70M von jedem, nichts von der Bank, Aura für einen Umlauf', () => {
   const S = game(3), i = CARDS.chance.findIndex(c => c.fx[0] === 'brit'); S.decks.chance.unshift(...S.decks.chance.splice(S.decks.chance.indexOf(i), 1));
   S.players[1].cash = 30; S.players[0].pos = 4; act(S, 0, { t: 'roll' }, dice(1, 2));
-  assert.deepEqual(S.players.map(p => p.cash), [2050, 0, 1880]); assert.equal(S.players[0].aura, true);
+  assert.deepEqual(S.players.map(p => p.cash), [2100, 0, 1930]); assert.equal(S.players[0].aura, true);
   for (let k = 0; k < 3; k++) { S.phase = 'act'; S.again = false; act(S, S.cur, { t: 'end' }, () => .99); }
   assert.equal(S.cur, 0); assert.equal(S.players[0].aura, false);
 });
@@ -114,7 +114,7 @@ test('Alter Spielstand wird ergänzt', () => {
 });
 const bidding = (S, r, seen) => { for (let n = 0; S.auction; n++) { assert.ok(n < 500, 'Auktion hängt'); const A = S.auction, ev = r() < .6 && act(S, A.turn, { t: 'bid', n: A.bid + 10 }, r) || act(S, A.turn, { t: 'pass' }, r); assert.ok(ev); ev.forEach(e => { seen[e.t] = (seen[e.t] || 0) + 1; }); } };
 test('Preise ×1,3 auf volle 10, wie in der Vorgabe', () => {
-  assert.deepEqual([START_CASH, GO_CASH, BAIL], [1950, 260, 70]);
+  assert.deepEqual([START_CASH, GO_CASH, BAIL], [2000, 260, 70]);
   assert.deepEqual([10, 15, 20, 25, 40, 45, 50, 100, 115, 150, 200].map(M), [10, 20, 30, 30, 50, 60, 70, 130, 150, 200, 260]);
   assert.deepEqual(TILES.filter(t => t.type === 'street').map(t => t.price), [80, 80, 130, 130, 160, 180, 180, 210, 230, 230, 260, 290, 290, 310, 340, 340, 360, 390, 390, 420, 460, 520]);
   assert.deepEqual([5, 12, 4].map(i => TILES[i].price ?? TILES[i].amount), [260, 200, 260]); assert.equal(SLOT_FACES.doubt.amount, 130);
@@ -126,7 +126,7 @@ test('Wer nicht kauft, lässt versteigern', () => {
   assert.ok(act(S, 0, { t: 'auction' })); assert.equal(S.auction.turn, 1); assert.equal(act(S, 0, { t: 'bid', n: 10 }), null);
   assert.equal(act(S, 1, { t: 'bid', n: 15 }), null); assert.ok(act(S, 1, { t: 'bid', n: 10 })); assert.equal(act(S, 2, { t: 'bid', n: 10 }), null);
   act(S, 2, { t: 'pass' }); act(S, 0, { t: 'bid', n: 60 }); assert.equal(S.auction.turn, 1);
-  assert.ok(act(S, 1, { t: 'pass' }).some(e => e.t === 'sold' && e.p === 0)); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 1890); assert.ok(act(S, 0, { t: 'end' }));
+  assert.ok(act(S, 1, { t: 'pass' }).some(e => e.t === 'sold' && e.p === 0)); assert.equal(S.own[3].o, 0); assert.equal(S.players[0].cash, 1940); assert.ok(act(S, 0, { t: 'end' }));
 });
 test('Versteigerung ohne Gebot und mit zahlungsunfähigen Bietern', () => {
   let S = game(); act(S, 0, { t: 'roll' }, dice(1, 2)); act(S, 0, { t: 'auction' }); act(S, 1, { t: 'pass' });
@@ -146,7 +146,7 @@ test('Knappe Bunker, Zinsen auf Pfandfelder, Handel mit Freikarten', () => {
   assert.equal(redeemCost(39) - mortgageValue(39), 30);
   const T = game(); give(T, 0, 39); T.own[39].m = true; T.players[0].imm = ['chest'];
   assert.ok(act(T, 0, { t: 'trade', deal: { to: 1, give: [39], get: [], pay: 0, ask: 100, gc: 1, rc: 0 } })); const ev = act(T, 1, { t: 'reply', yes: true });
-  assert.ok(ev.some(e => e.t === 'pay' && e.from === 1 && e.to === 0)); assert.deepEqual(T.players[1].imm, ['chest']); assert.deepEqual(T.players.map(p => p.cash), [2050, 1950 - 130]);
+  assert.ok(ev.some(e => e.t === 'pay' && e.from === 1 && e.to === 0)); assert.deepEqual(T.players[1].imm, ['chest']); assert.deepEqual(T.players.map(p => p.cash), [2100, 2000 - 130]);
 });
 test('300 zufällige Partien bleiben konsistent', () => {
   let done = 0; const seen = {};

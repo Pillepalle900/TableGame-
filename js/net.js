@@ -1,6 +1,6 @@
 // Online-Spiel über PeerJS (WebRTC). Der Host rechnet, Gäste schicken nur Wünsche.
 const PREFIX = 'operation-telaviv-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const MAX = 6, TOKS = 8;
+export const MAX = 6, TOKS = 10;
 export const cleanName = n => String(n ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, 14);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => ABC[b % ABC.length]).join('');
 const reason = e => ({ 'peer-unavailable': 'Diesen Raum gibt es nicht. Prüfe den Code, und ob der Host die Seite noch offen hat.', network: 'Keine Verbindung zum Vermittlungsserver. Prüfe dein Internet.', 'server-error': 'Der Vermittlungsserver antwortet gerade nicht. Versuch es gleich noch einmal.', 'browser-incompatible': 'Dieser Browser unterstützt kein Online-Spiel (WebRTC).' }[e?.type] || `Verbindungsfehler (${e?.type || 'unbekannt'}).`);
