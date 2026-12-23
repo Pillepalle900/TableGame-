@@ -131,8 +131,8 @@ export const innerCanvas = () => canvas(2048, 2048, (g, W) => {
   g.strokeStyle = g.fillStyle = '#1f6b49'; for (const [x, h] of [[-440, 170], [-390, 130], [430, 150], [480, 190]]) { g.lineWidth = 9; g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x + 10, base - h / 2, x, base - h); g.stroke(); g.lineWidth = 8; for (let k = 0; k < 7; k++) { const a = Math.PI * (1 + k / 6); g.beginPath(); g.moveTo(x, base - h); g.quadraticCurveTo(x + Math.cos(a) * 34, base - h + Math.sin(a) * 34 - 10, x + Math.cos(a) * 58, base - h + Math.sin(a) * 30 + 22); g.stroke(); } }
   const w = 1330, h = 236; g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 18; g.shadowOffsetY = 10; g.fillStyle = INK; g.fillRect(-w / 2 - 9, -h / 2 - 9, w + 18, h + 18); g.shadowColor = 'transparent';
   g.fillStyle = '#fff'; g.fillRect(-w / 2, -h / 2, w, h); const red = g.createLinearGradient(0, -h / 2, 0, h / 2); red.addColorStop(0, '#ea3340'); red.addColorStop(1, '#b80f20'); g.fillStyle = red; g.fillRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 20);
-  let s = 220; do g.font = `600 ${s -= 2}px ${FONT}`; while (g.measureText('MOSSADOPOLY').width > w - 110); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  g.fillStyle = g.strokeStyle = INK; g.lineWidth = 16; g.strokeText('MOSSADOPOLY', 5, 15); g.fillStyle = '#fff'; g.fillText('MOSSADOPOLY', 0, 8);
+  let s = 220; do g.font = `600 ${s -= 2}px ${FONT}`; while (g.measureText('OPERATION TEL AVIV').width > w - 110); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.fillStyle = g.strokeStyle = INK; g.lineWidth = 16; g.strokeText('OPERATION TEL AVIV', 5, 15); g.fillStyle = '#fff'; g.fillText('OPERATION TEL AVIV', 0, 8);
   g.fillStyle = INK; fit(g, '✦  Das geheime Spiel um die Straßen von Tel Aviv  ✦', 0, 172, 1200, 70, 46); g.restore();
   // gepunktete Ablageflächen der drei Stapel
   g.setLineDash([2, 13]); g.lineCap = 'round'; g.lineWidth = 8; g.strokeStyle = INK;
@@ -157,7 +157,7 @@ export const deedCanvas = (id, now = -1) => canvas(600, 1000, (g, W, H) => {
   g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(56, y - 8); g.lineTo(W - 56, y - 8); g.stroke(); y += 34;
   const foot = t.type === 'street' ? [['Bunker kosten', `je ${t.cost}M`], ['Command HQ kostet', `${t.cost}M`]] : []; foot.push(['Pfandwert', `${t.price / 2}M`]);
   g.fillStyle = INK; g.font = `400 36px ${FONT}`; for (const [a, b] of foot) { g.textAlign = 'left'; g.fillText(a, 56, y); g.textAlign = 'right'; g.fillText(b, W - 56, y); y += 54; }
-  g.font = `400 20px ${FONT}`; g.textAlign = 'center'; const m = g.measureText('MOSSADOPOLY').width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - m / 2 - 12, H - 40, m + 24, 24); g.fillStyle = INK; g.fillText('MOSSADOPOLY', W / 2, H - 28);
+  g.font = `400 20px ${FONT}`; g.textAlign = 'center'; const m = g.measureText('OPERATION TEL AVIV').width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - m / 2 - 12, H - 40, m + 24, 24); g.fillStyle = INK; g.fillText('OPERATION TEL AVIV', W / 2, H - 28);
 });
 export const deedBack = id => canvas(600, 1000, (g, W, H) => { // Rückseite: verpfändet
   g.fillStyle = '#eceaf3'; g.fillRect(0, 0, W, H); g.strokeStyle = g.fillStyle = '#b3202c'; g.lineWidth = 5; g.strokeRect(28, 28, W - 56, H - 56);
@@ -179,7 +179,7 @@ export const cardFront = (deck, { x: text, fx, art }) => canvas(1200, 830, (g, W
   g.fillStyle = '#33353b'; g.beginPath(); g.ellipse(0, -164, 112, 22, -.05, 0, 7); g.fill(); g.beginPath(); g.moveTo(-62, -168); g.lineTo(-50, -236); g.quadraticCurveTo(0, -212, 48, -240); g.lineTo(62, -172); g.closePath(); g.fill(); g.fillStyle = '#9a9da4'; g.fillRect(-60, -186, 121, 14);
   g.lineWidth = 6; g.fillStyle = '#5c5f68'; g.fillRect(-122, 92, 244, 22); g.fillStyle = '#d9d6dc'; g.fillRect(-18, 88, 36, 30); g.strokeRect(-18, 88, 36, 30); g.restore();
   }
-  g.fillStyle = INK; g.font = `400 22px ${FONT}`; const m = 'MOSSADOPOLY · NACH DEM LESEN AUFESSEN', mw = g.measureText(m).width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - mw / 2 - 14, H - 56, mw + 28, 28); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(m, W / 2, H - 41);
+  g.fillStyle = INK; g.font = `400 22px ${FONT}`; const m = 'OPERATION TEL AVIV · NACH DEM LESEN AUFESSEN', mw = g.measureText(m).width; g.fillStyle = '#eceaf3'; g.fillRect(W / 2 - mw / 2 - 14, H - 56, mw + 28, 28); g.fillStyle = INK; g.textAlign = 'center'; g.fillText(m, W / 2, H - 41);
 });
 function goldScissors(g) {
   const c = g.createLinearGradient(-120, -200, 120, 200); c.addColorStop(0, '#ffe9a6'); c.addColorStop(.5, '#e0a52b'); c.addColorStop(1, '#a86f12'); g.strokeStyle = INK; g.fillStyle = c; g.lineWidth = 5; g.lineJoin = 'round';

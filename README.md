@@ -1,4 +1,4 @@
-# Mossadopoly
+# Operation Tel Aviv
 
 Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem Gerät) oder online über Raum-Code. Acht Figuren zur Auswahl.
 
@@ -22,5 +22,4 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 
 Kein Build nötig. Lokal starten: `python3 -m http.server`, dann http://localhost:8000. Tests: `npm test`.
 
-`tel-aviv.jpg` (© picture alliance / DUMONT Bildarchiv / E. Wrba) wird vom Spiel nicht mehr verwendet.
 Bibliotheken: three.js, cannon-es, PeerJS (MIT). Schriften: Jost, Lato (OFL).

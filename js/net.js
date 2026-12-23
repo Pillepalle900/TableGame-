@@ -1,5 +1,5 @@
 // Online-Spiel über PeerJS (WebRTC). Der Host rechnet, Gäste schicken nur Wünsche.
-const PREFIX = 'mossadopoly-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PREFIX = 'operation-telaviv-', ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MAX = 6, TOKS = 8;
 export const cleanName = n => String(n ?? '').replace(/[<>&"'`]/g, '').trim().slice(0, 14);
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => ABC[b % ABC.length]).join('');

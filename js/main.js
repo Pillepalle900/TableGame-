@@ -5,7 +5,7 @@ import * as sfx from './audio.js';
 import { World } from './world.js';
 import { deedCanvas, deedBack } from './textures.js';
 
-const $ = id => document.getElementById(id), dlg = $('dlg'), SAVE = 'mossadopoly-local';
+const $ = id => document.getElementById(id), dlg = $('dlg'), SAVE = 'operation-telaviv-local';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const rng = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32, sleep = ms => new Promise(r => setTimeout(r, ms));
 let world, mode = null, me = -1, link = null, S = null, view = null; // S: Wahrheit (lokal/Host), view: was gerade gezeigt wird
@@ -254,7 +254,7 @@ $('f-online').onsubmit = e => {
 };
 $('b-start').onclick = () => { const n = link.names(); if (n.length < 2) return; link.start(); S = R.newGame(n, rng, link.toks()); enterGame(); publish([]); };
 $('b-leave').onclick = () => { location.href = location.pathname; };
-$('b-share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${roomCode}`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Mossadopoly', url }); else { await navigator.clipboard.writeText(url); toast('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') prompt('Einladungslink:', url); } };
+$('b-share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${roomCode}`; try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Operation Tel Aviv', url }); else { await navigator.clipboard.writeText(url); toast('Einladungslink kopiert'); } } catch (e) { if (e.name !== 'AbortError') prompt('Einladungslink:', url); } };
 $('name').value = store.get('name') || ''; const inv = new URLSearchParams(location.search).get('room'); if (inv) { $('code').value = inv.slice(0, 4).toUpperCase(); $('name').focus(); }
 const saved = store.get(SAVE); if (saved) { $('resume').hidden = false; $('resume').onclick = () => { try { startLocal(JSON.parse(saved)); } catch { store.del(SAVE); $('resume').hidden = true; } }; }
 addEventListener('beforeunload', e => { if ((mode === 'host' || mode === 'client') && view && view.phase !== 'over') e.preventDefault(); });
