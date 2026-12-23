@@ -1,0 +1,139 @@
+// Alle Geräusche entstehen live in der Web Audio API, es gibt keine Audiodateien.
+const mem = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* privater Modus */ } } };
+let ctx, out, wet, buf, muted = mem.get('mute') === '1', vol = Math.min(1, Math.max(0, +(mem.get('vol') ?? .7) || 0));
+const last = {};
+const level = () => (muted ? 0 : vol ** 1.5);
+const apply = () => out?.gain.setTargetAtTime(level(), ctx.currentTime, .03);
+export const isMuted = () => muted || vol === 0, volume = () => vol;
+export function setMuted(m) { muted = m; if (!m && vol === 0) setVolume(.5); mem.set('mute', m ? '1' : '0'); apply(); }
+export function setVolume(v) { vol = v; mem.set('vol', v); if (muted && v > 0) { muted = false; mem.set('mute', '0'); } apply(); }
+
+// Signalweg: Klang -> Summe (+ Hall) -> Kompressor -> Lautstärke. Getrennt aufrufbar, damit sich Klänge offline prüfen lassen.
+export function connect(c) {
+  ctx = c; out = ctx.createGain(); out.gain.value = level(); out.connect(ctx.destination);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(out);
+  const n = ctx.sampleRate; buf = ctx.createBuffer(1, n * 2, n); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const ir = ctx.createBuffer(2, n * 1.6, n); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3.2; }
+  const hall = ctx.createConvolver(); hall.buffer = ir; hall.connect(comp);
+  const send = ctx.createGain(); send.gain.value = .32; send.connect(hall);
+  const bus = ctx.createGain(); bus.connect(comp); bus.connect(send); wet = bus;
+}
+export function unlock() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    connect(new AC()); ambience();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
+  }
+  if (ctx.state !== 'running') ctx.resume();
+}
+// Leise Brandung vom Strand vor dem Fenster
+function ambience() {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), lfo = ctx.createOscillator(), amt = ctx.createGain();
+  s.buffer = buf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 480; g.gain.value = .022; lfo.frequency.value = .11; amt.gain.value = .013;
+  lfo.connect(amt).connect(g.gain); s.connect(f).connect(g).connect(out); s.start(); lfo.start();
+}
+
+// ---------- Bausteine ----------
+function tone(f0, f1, dur, v, type = 'sine', at = 0, attack = .008) {
+  const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  o.connect(g).connect(wet); o.start(t); o.stop(t + dur + .02);
+}
+function noise(f0, dur, v, q = 1, at = 0, f1 = f0, type = 'bandpass', attack = .003) {
+  const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = buf; f.type = type; f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur); f.Q.value = q;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + attack); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  s.connect(f).connect(g).connect(wet); s.start(t, Math.random() * .6, dur + .05);
+}
+const N = n => 440 * 2 ** ((n - 69) / 12); // MIDI-Note in Hertz
+const bell = (n, at = 0, v = .16, dur = 1.1) => { tone(N(n), N(n), dur, v, 'sine', at); tone(N(n) * 2.76, N(n) * 2.76, dur * .4, v * .3, 'sine', at); };
+const pluck = (n, at = 0, v = .16, dur = .32) => { tone(N(n), N(n), dur, v, 'triangle', at); tone(N(n) * 2, N(n) * 2, dur * .5, v * .35, 'sine', at); };
+const pad = (ns, dur, v, at = 0) => ns.forEach((n, i) => { tone(N(n), N(n), dur, v, 'triangle', at + i * .12, dur * .3); tone(N(n) * 1.004, N(n) * 1.004, dur, v * .6, 'sine', at + i * .12, dur * .35); });
+const seq = (ns, step, fn, at = 0) => ns.forEach((n, i) => n && fn(n, at + i * step));
+const coins = (n, at = 0, v = .12) => { for (let i = 0; i < n; i++) { const f = 2400 + Math.random() * 1800, t = at + i * .055 + Math.random() * .02; tone(f, f, .13, v, 'triangle', t); tone(f * 1.51, f * 1.51, .1, v * .5, 'sine', t); } };
+const paper = (at = 0, v = .3) => { noise(2200, .16, v, .7, at, 4800); noise(5200, .06, v * .6, 1, at + .1); };
+const wood = (at = 0, v = .3, f = 200) => { tone(f, f * .6, .09, v, 'triangle', at); noise(f * 5, .04, v * .9, 2, at); };
+
+export const FX = {
+  // Oberfläche
+  click: () => { tone(880, 640, .06, .26, 'triangle'); noise(3200, .02, .2, 2); },
+  hover: () => tone(1250, 1350, .035, .025),
+  open: () => { noise(500, .2, .16, .8, 0, 2200); pluck(76, .05, .07); },
+  close: () => { noise(2200, .16, .13, .8, 0, 500); pluck(69, .02, .06); },
+  select: () => { pluck(72, 0, .11, .16); pluck(79, .06, .11, .22); },
+  token: () => { wood(0, .3, 260); bell(84, .04, .07, .6); },
+  error: () => { tone(230, 210, .13, .2, 'square'); tone(190, 170, .18, .2, 'square', .14); },
+  toast: () => { pluck(81, 0, .09); pluck(86, .08, .09); },
+  join: () => seq([67, 72, 76], .09, (n, t) => pluck(n, t, .15)),
+  leave: () => seq([76, 72, 67], .1, (n, t) => pluck(n, t, .13)),
+  start: () => { seq([60, 64, 67, 72], .1, (n, t) => pluck(n, t, .17, .5)); bell(84, .42, .1); },
+  view: () => noise(300, .5, .22, .8, 0, 1500, 'bandpass', .18),
+  note: () => { bell(79, 0, .09, .6); noise(1600, .08, .1, 1); },
+  // Würfel und Ziehen
+  shake: () => { for (let i = 0; i < 7; i++) wood(i * .055 + Math.random() * .02, .12 + Math.random() * .12, 380 + Math.random() * 260); },
+  dice: v => { noise(1900 + Math.random() * 900, .05, .7 * v + .02, 3); tone(420 + Math.random() * 160, 180, .05, .3 * v + .02, 'triangle'); },
+  zoom: () => { noise(400, .5, .25, 1, 0, 3000, 'bandpass', .3); tone(200, 620, .5, .07, 'sine', 0, .3); },
+  result: v => { bell(64 + v, 0, .15); bell(71 + v, .07, .1); },
+  double: () => seq([72, 76, 79, 84], .07, (n, t) => pluck(n, t, .16)),
+  step: v => { wood(0, .22, 300 + v * 14); pluck(60 + [0, 2, 4, 7, 9][v % 5] + 12 * Math.floor(v / 5), 0, .06, .14); },
+  // Ankunft je nach Feldart
+  street: () => { bell(76, 0, .1, .7); bell(72, .16, .1, .9); },
+  owned: () => { wood(0, .3, 170); wood(.13, .3, 150); },
+  station: () => { for (const f of [311, 370, 466]) { tone(f, f, .22, .06, 'sawtooth', 0, .03); tone(f, f * .98, .5, .06, 'sawtooth', .28, .03); } for (let i = 0; i < 5; i++) noise(320, .09, .3, 1, .75 + i * .14); },
+  power: () => { for (let i = 0; i < 5; i++) noise(3200 + Math.random() * 3000, .04 + Math.random() * .05, .3, 4, i * .08); tone(100, 100, .6, .12, 'sawtooth'); tone(200, 1200, .4, .06, 'square', .1); },
+  water: () => { for (let i = 0; i < 6; i++) { const f = 500 + Math.random() * 700; tone(f, f * 2.1, .09, .14, 'sine', i * .1 + Math.random() * .04); } noise(900, .6, .1, .6); },
+  tax: () => { for (let i = 0; i < 4; i++) noise(2600, .035, .28, 3, i * .07); tone(330, 247, .4, .14, 'triangle', .3); },
+  parking: () => { noise(700, .9, .1, .5, 0, 1300, 'bandpass', .35); for (const t of [.1, .22, .5]) tone(2500, 3300, .08, .06, 'sine', t); },
+  visit: () => { for (let i = 0; i < 4; i++) { const f = 1100 + i * 90; tone(f, f * .97, .16, .1, 'triangle', i * .09); tone(f * 2.4, f * 2.4, .1, .05, 'sine', i * .09); } },
+  gotojail: () => { for (let i = 0; i < 3; i++) { tone(620, 880, .16, .1, 'square', i * .32, .03); tone(880, 620, .16, .1, 'square', i * .32 + .16, .03); } },
+  mystery: () => { seq([64, 65, 70], .11, (n, t) => pluck(n, t, .12, .5)); noise(4000, .5, .04, 1, .1); },
+  go: () => { seq([67, 71, 74, 79], .08, (n, t) => pluck(n, t, .16)); coins(5, .3); },
+  // Karten und Geld
+  card: () => paper(),
+  reveal: () => { noise(1200, .25, .2, .8, 0, 5000); bell(81, .16, .12); },
+  good: () => seq([72, 76, 81], .08, (n, t) => pluck(n, t, .14)),
+  bad: () => seq([65, 63, 58], .13, (n, t) => tone(N(n), N(n) * .98, .22, .13, 'triangle', t)),
+  bill: () => { for (let i = 0; i < 6; i++) noise(2600 + i * 200, .06, .2, .9, i * .07); },
+  gather: () => { for (let i = 0; i < 12; i++) noise(2400 + Math.random() * 1800, .06, .17, .9, i * .06); },
+  cash: () => { noise(5200, .05, .3, 2); tone(1320, 1320, .16, .16, 'triangle', .04); tone(1980, 1980, .4, .16, 'triangle', .12); },
+  pay: () => { tone(520, 300, .2, .17, 'triangle'); noise(3000, .08, .18, 1, .03); },
+  jackpot: () => { seq([72, 76, 79, 84, 79, 84, 88], .08, (n, t) => pluck(n, t, .16)); coins(18, .25); },
+  // Besitz
+  buy: () => { wood(0, .55, 130); noise(5200, .06, .3, 2, .22); bell(88, .24, .16, .8); bell(93, .32, .13, .9); },
+  build: () => { for (let i = 0; i < 3; i++) { noise(900, .07, .45, 2, i * .14); tone(220, 120, .08, .22, 'square', i * .14); } },
+  thud: () => { tone(120, 46, .22, .5); noise(260, .16, .4, .8); },
+  hotel: () => { tone(100, 38, .35, .55); seq([60, 67, 72, 76], .07, (n, t) => pluck(n, t, .15, .5), .15); },
+  sell: () => { for (let i = 0; i < 7; i++) noise(500 + Math.random() * 900, .09, .3, 1.4, i * .05); tone(180, 60, .4, .2, 'triangle'); },
+  mortgage: () => { paper(); tone(294, 220, .3, .14, 'triangle', .22); wood(.24, .4, 120); },
+  redeem: () => { paper(); pluck(67, .22, .14); pluck(74, .3, .14, .5); },
+  offer: () => { paper(0, .2); seq([69, 74, 73], .12, (n, t) => pluck(n, t, .13), .1); },
+  deal: () => { noise(700, .07, .5, 1); noise(760, .07, .4, 1, .11); seq([64, 69, 73, 76], .08, (n, t) => pluck(n, t, .16, .5), .2); },
+  reject: () => { tone(220, 196, .16, .2, 'triangle'); tone(175, 147, .32, .2, 'triangle', .17); },
+  cancel: () => { noise(3000, .2, .2, .8, 0, 900); },
+  // Spielverlauf
+  turn: () => { bell(74, 0, .1, .7); bell(81, .1, .12, .9); },
+  luck: () => { for (let i = 0; i < 9; i++) bell(76 + [0, 3, 7, 10, 12][i % 5] + (i > 4 ? 5 : 0), i * .06, .07, .5); },
+  jail: () => { tone(300, 80, .5, .25, 'sawtooth'); noise(700, .3, .4, 1, .12); },
+  bars: () => { tone(190, 170, .5, .3, 'square'); for (const f of [523, 811, 1370]) tone(f, f * .99, .8, .1, 'triangle'); noise(1400, .2, .5, 1); },
+  free: () => { for (let i = 0; i < 4; i++) noise(2100, .03, .3, 5, i * .06); seq([67, 72, 79], .09, (n, t) => pluck(n, t, .15), .28); },
+  flip: () => { noise(900, .5, .25, 1, 0, 2600, 'bandpass', .2); wood(.52, .3, 190); },
+  bankrupt: () => { seq([64, 60, 57, 52], .2, (n, t) => tone(N(n), N(n) * .97, .3, .18, 'sawtooth', t)); tone(90, 34, .8, .5, 'sine', .8); },
+  win: () => { seq([60, 60, 60, 65, 0, 69, 0, 72], .13, (n, t) => { pluck(n, t, .18, .5); pluck(n + 12, t, .1, .5); }); pad([65, 69, 72, 77], 2.4, .08, 1.05); coins(10, 1.1, .08); },
+  // Globale Ereignisse
+  city: () => { tone(60, 150, 1.2, .22, 'triangle', 0, .5); noise(240, 1.2, .22, .7, 0, 1400, 'bandpass', .6); },
+  shabbat: () => { pad([50, 57, 62, 65], 4.5, .075); pad([48, 55, 60, 64], 3.6, .06, 2.4); seq([74, 77, 81, 79, 77, 74], .5, (n, t) => bell(n, t, .07, 1.6), .5); },
+  match: () => { noise(3000, .35, .3, .8, 0, 900); noise(6000, .06, .3, 1); },
+  shalom: () => { bell(74, 0, .1, 1.2); bell(77, .18, .1, 1.2); bell(81, .36, .09, 1.6); },
+  shabbatend: () => { noise(1800, .4, .16, .8, 0, 400); seq([81, 77, 74, 69], .14, (n, t) => bell(n, t, .08, .8), .1); },
+  // Eigene kleine Festmelodie in der Freygisch-Tonleiter, mit Oom-pah-Begleitung
+  mazel: () => { seq([62, 66, 67, 69, 67, 66, 70, 69, 67, 66, 63, 66, 62, 0, 74, 74], .15, (n, t) => { tone(N(n), N(n) * 1.004, .19, .12, 'sawtooth', t, .02); pluck(n + 12, t, .08, .2); }); for (let i = 0; i < 8; i++) { tone(N(i % 2 ? 45 : 38), N(i % 2 ? 45 : 38), .14, .24, 'triangle', i * .3); noise(5000, .04, .13, 1, i * .3 + .15); } },
+  confetti: () => { tone(500, 90, .12, .3, 'square'); noise(1500, .22, .5, .6); for (let i = 0; i < 12; i++) noise(4500 + Math.random() * 3000, .03, .1, 3, .15 + i * .07); },
+  arc: () => { tone(260, 1300, .7, .07, 'sine', 0, .2); tone(262, 1960, .7, .05, 'sine', .08, .2); },
+  snip: () => { noise(4200, .05, .35, 5); tone(2600, 3400, .05, .12, 'triangle'); noise(6400, .05, .35, 5, .09); tone(3500, 3900, .16, .1, 'triangle', .1); },
+};
+export function play(name, v = 1) {
+  if (!ctx || isMuted() || typeof document !== 'undefined' && document.hidden) return;
+  const now = performance.now(); if (name !== 'dice' && now - (last[name] ?? -99) < 45) return; last[name] = now; // gleiche Klänge nicht stapeln
+  if (ctx.state === 'running') FX[name](v); else ctx.resume().then(() => FX[name](v)).catch(() => {});
+}

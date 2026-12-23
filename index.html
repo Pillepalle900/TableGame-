@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b0d08">
+<title>Operation Tel Aviv</title>
+<meta name="description" content="Satirisches 3D-Brettspiel aus Tel Aviv: lokal oder online mit 2 bis 6 Spielern.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='8' y='8' width='84' height='84' rx='18' fill='%23d8202f'/><g fill='%23fff'><circle cx='32' cy='32' r='9'/><circle cx='68' cy='32' r='9'/><circle cx='50' cy='50' r='9'/><circle cx='32' cy='68' r='9'/><circle cx='68' cy='68' r='9'/></g></svg>">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+<script src="vendor/peerjs.min.js" defer></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body class="in-lobby">
+<div id="stage" aria-label="3D-Spielbrett"></div>
+<div id="hud">
+  <div id="players"></div>
+  <div id="bar"><p id="hint" role="status"></p><nav id="acts" aria-label="Aktionen"></nav></div>
+  <p id="mood" role="status" hidden></p>
+</div>
+<nav id="tools" aria-label="Ansicht und Ton"><button id="b-top"></button><div id="soundbox" hidden><label for="vol">Lautstärke</label><input id="vol" type="range" min="0" max="100" step="5"><button id="mute" class="btn"></button></div><button id="sound" aria-controls="soundbox" aria-expanded="false"></button></nav>
+<div id="caption" role="status" hidden></div>
+<div id="alert" role="status" hidden><h2>Hinweis</h2><p></p></div>
+<div id="net" role="alert" hidden></div>
+
+<main id="lobby">
+  <div class="sheet">
+    <h1>Operation Tel Aviv</h1>
+    <div id="lobby-main">
+      <button id="resume" class="btn wide" hidden>Letztes Spiel fortsetzen</button>
+      <div class="cols">
+        <form id="f-online" class="panel blue">
+          <h2>Online</h2>
+          <div class="b">
+            <label>Dein Name <input id="name" maxlength="14" autocomplete="nickname" placeholder="Agent"></label>
+            <button type="button" id="b-host" class="btn wide">Raum erstellen</button>
+            <label>Raum-Code <span class="row"><input id="code" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD"><button class="btn">Beitreten</button></span></label>
+          </div>
+        </form>
+        <form id="f-local" class="panel">
+          <h2>An einem Gerät</h2>
+          <div class="b">
+            <label>Spieler <select id="count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+            <div id="names"></div>
+            <button class="btn wide">Spiel starten</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="lobby-room" class="panel blue" hidden>
+      <h2>Raum <b id="roomcode"></b></h2>
+      <div class="b">
+        <button id="b-share" class="btn wide">Einladungslink teilen</button>
+        <ul id="seats"></ul>
+        <button id="b-start" class="btn wide">Spiel starten</button>
+        <p id="waiting">Der Host startet das Spiel.</p>
+        <button id="b-leave" class="link">Raum verlassen</button>
+      </div>
+    </div>
+    <p id="lobby-err" role="alert" hidden></p>
+    <section id="figs"><h2 id="figs-for">Figur wählen</h2><div id="picker"></div></section>
+    <p class="fine">Satire. Alle Handlungen sind frei erfunden. Unabhängiges Fanprojekt, mit keinem Spieleverlag verbunden.</p>
+  </div>
+</main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="loading">Der Tisch wird gedeckt …</div>
+</body>
+</html>

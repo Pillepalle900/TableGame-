@@ -1,0 +1,6 @@
+{
+  "name": "operation-tel-aviv",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}
