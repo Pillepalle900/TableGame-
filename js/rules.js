@@ -1,6 +1,7 @@
 // Reine Spielregeln ohne Browser-Zugriff. Host (oder lokales Gerät) ruft act() auf;
 // zurück kommen Ereignisse für die Animation, oder null, wenn der Zug nicht erlaubt ist.
 import { TILES, CARDS, DECKS, tileInfo, START_CASH, GO_CASH, BAIL, STATION_RENT, HOUSES, HOTELS } from './data.js';
+import * as M from './market.js';
 
 export { BAIL };
 export const HQ = 5, PARKING = 20;
@@ -16,19 +17,21 @@ const shuffle = (n, rng) => {
 
 export function newGame(names, rng = Math.random, toks = []) {
   return {
-    players: names.map((name, i) => ({ id: i, name, tok: toks[i] ?? i, cash: START_CASH, pos: 0, held: false, tries: 0, imm: [], out: false, on: true, luck: false, aura: false })),
+    players: names.map((name, i) => ({ id: i, name, tok: toks[i] ?? i, cash: START_CASH, pos: 0, held: false, tries: 0, imm: [], out: false, on: true, luck: false, aura: false, stocks: {} })),
     own: {}, cur: 0, phase: 'roll', dice: null, doubles: 0, again: false, debts: [], trade: null,
     slot: 'doubt', round: 1, winner: null, jackpot: 0, shabbat: false, lastEvent: null, lastRound: 0,
     offer: null, auction: null, estate: [], // offenes Kaufangebot, laufende Versteigerung, Nachlass für die Bank
     log: [`Operation gestartet. Jeder erhält ${START_CASH}M.`],
     decks: { chest: shuffle(CARDS.chest.length, rng), chance: shuffle(CARDS.chance.length, rng) },
+    market: M.newMarket(rng),
   };
 }
 
 // Spielstände von vor den globalen Ereignissen bekommen die neuen Felder nachgereicht.
 export function upgrade(S) {
   S.jackpot ??= 0; S.shabbat ??= false; S.lastEvent ??= null; S.lastRound ??= 0; S.offer ??= null; S.auction ??= null; S.estate ??= [];
-  for (const p of S.players) { p.luck ??= false; p.aura ??= false; }
+  for (const p of S.players) { p.luck ??= false; p.aura ??= false; p.stocks ??= {}; }
+  S.market ??= M.newMarket();
   for (const k of Object.keys(CARDS)) CARDS[k].forEach((_, i) => { if (!S.decks[k].includes(i)) S.decks[k].push(i); });
   return S;
 }
@@ -77,6 +80,14 @@ export const BID = 10;
 export const canBid = (S, p, n) => !!S.auction && S.auction.turn === p && Number.isInteger(n) && n >= S.auction.bid + BID && n % BID === 0 && n <= S.players[p].cash;
 // Am Schabbat wird nicht gehandelt, außer um Schulden zu begleichen.
 export const canTrade = S => !S.shabbat || S.phase === 'debt';
+// Aktien darf jeder jederzeit handeln. Ausgeben kann man nur, was nicht schon als Gebot, im Handel oder für Schulden verplant ist.
+export function spendable(S, p) {
+  const q = S.players[p], T = S.trade;
+  if (S.phase === 'debt' && S.cur === p) return 0;
+  return Math.max(0, q.cash - (S.auction?.by === p ? S.auction.bid : 0) - (T?.from === p ? T.pay + fees(S, T.get) : 0) - (T?.to === p ? T.ask + fees(S, T.give) : 0));
+}
+export const canOrder = (S, p, s, n) => S.phase !== 'over' && !!S.players[p] && !S.players[p].out && !!M.asset(s) && Number.isInteger(n) && n !== 0 && Math.abs(n) <= M.MAX_ORDER
+  && (n > 0 ? M.cost(S.market, s, n) <= spendable(S, p) : M.held(S.players[p], s) >= -n);
 export const canTradeTile = (S, p, id) => S.own[id]?.o === p && !groupBuilt(S, id);
 
 export function tradeValid(S, from, d) {
@@ -137,8 +148,12 @@ export function act(S, who, a, rng = Math.random) {
     const p = P(S.cur), from = p.pos;
     ev.push({ t: 'move', p: S.cur, from, to, back: !!back });
     p.pos = to;
-    if (!back && to < from) { ev.push({ t: 'go', p: S.cur }); note(`${p.name} erhält ${GO_CASH}M beim Überqueren von GO.`); ev.push({ t: 'pay', from: null, to: S.cur, n: GO_CASH }); cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}M.`); }
+    if (!back && to < from) { ev.push({ t: 'go', p: S.cur }); note(`${p.name} erhält ${GO_CASH}M beim Überqueren von GO.`); ev.push({ t: 'pay', from: null, to: S.cur, n: GO_CASH }); cash(S.cur, GO_CASH); log(`${p.name} zieht über GO: +${GO_CASH}M.`); dividend(); }
     land(special);
+  }
+  function dividend() {
+    const l = M.dividends(P(S.cur)), n = l.reduce((a, [, x]) => a + x, 0); if (!n) return;
+    ev.push({ t: 'dividend', p: S.cur, n, from: l.map(x => x[0]) }); cash(S.cur, n); log(`${P(S.cur).name} erhält ${n}M Dividende.`);
   }
   const buildings = i => owned(S, i).reduce((r, t) => { const h = S.own[t.id].h; h === HQ ? r[1]++ : r[0] += h; return r; }, [0, 0]);
 
@@ -222,6 +237,8 @@ export function act(S, who, a, rng = Math.random) {
     P(n).aura = false; // hält genau einen Umlauf
     Object.assign(S, { cur: n, phase: 'roll', again: false, doubles: 0, trade: null, debts: [], offer: null });
     ev.push({ t: 'turn', p: n });
+    // Die Börse läuft neben dem Brett her und kennt nur die Zahl der Züge.
+    const news = M.step(S.market, S.round, S.players.filter(p => !p.out).length, rng); if (news) ev.push({ t: 'news', n: news });
   }
   // ---------- Versteigerung ----------
   function openAuction(id) {
@@ -260,6 +277,7 @@ export function act(S, who, a, rng = Math.random) {
   }
   function bankrupt(i, to) {
     const p = P(i), before = new Set(to === null ? [] : owned(S, to).map(t => t.id));
+    p.cash += M.worth(S.market, p); // Aktien werden zum Tageskurs verkauft
     owned(S, i).forEach(t => {
       const o = S.own[t.id];
       p.cash += o.h * t.refund;
@@ -271,7 +289,7 @@ export function act(S, who, a, rng = Math.random) {
       const fee = Math.min(P(to).cash, fees(S, TILES.filter(t => S.own[t.id]?.o === to && !before.has(t.id)).map(t => t.id)));
       if (fee) { cash(to, -fee); log(`${P(to).name} zahlt ${fee}M Zinsen auf übernommene Pfandfelder.`); }
     }
-    Object.assign(p, { cash: 0, out: true, imm: [], held: false, luck: false, aura: false });
+    Object.assign(p, { cash: 0, out: true, imm: [], stocks: {}, held: false, luck: false, aura: false });
     ev.push({ t: 'bankrupt', p: i });
     log(`${p.name} ist bankrott${to !== null ? `, ${P(to).name} übernimmt alles` : ''}.`);
     if (S.auction?.in.includes(i)) {
@@ -294,6 +312,15 @@ export function act(S, who, a, rng = Math.random) {
     bankrupt(a.p, null);
     if (S.phase === 'debt') settle();
     settleEstate();
+    return ev;
+  }
+  if (a.t === 'stock') {
+    const p = P(who), { s, n } = a; if (!p || p.out || !M.asset(s)) return null;
+    if (a.px !== S.market.px[s]) return [{ t: 'requote', p: who }]; // Kurs hat sich seit der Anzeige bewegt
+    if (!canOrder(S, who, s, n)) return null;
+    const c = M.trade(S.market, p, s, n); p.cash += c; ev.push({ t: 'stock', p: who, s, n, c, own: p.stocks[s] ?? null });
+    log(`${p.name} ${n > 0 ? 'kauft' : 'verkauft'} ${Math.abs(n)} × ${s} für ${Math.abs(c)}M.`);
+    if (S.phase === 'debt' && who === S.cur) settle();
     return ev;
   }
   if (a.t === 'bid' || a.t === 'pass') {

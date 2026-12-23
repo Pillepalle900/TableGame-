@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TILES, SLOT_FACES, CARDS, START_CASH, GO_CASH, BAIL, HOUSES, STATION_RENT } from '../js/data.js';
+import { ASSETS } from '../js/market.js';
 import { newGame, act, rentFor, canBuild, canSell, canMortgage, owned, tradeValid, canBuy, upgrade, stock, redeemCost, mortgageValue } from '../js/rules.js';
 
 const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -159,6 +160,7 @@ test('300 zufällige Partien bleiben konsistent', () => {
         const o = owned(S, c).find(t => canSell(S, c, t.id)) , m = owned(S, c).find(t => canMortgage(S, c, t.id));
         assert.ok(act(S, c, o ? { t: 'sell', id: o.id } : m ? { t: 'mortgage', id: m.id } : { t: 'bankrupt' }, r)); bidding(S, r, seen);
       } else {
+        if (r() < .3) { const w = Math.floor(r() * S.players.length), s = ASSETS[Math.floor(r() * 20)].s; act(S, w, { t: 'stock', s, n: Math.floor(r() * 9) - 4, px: S.market.px[s] }, r)?.forEach(e => { seen[e.t] = (seen[e.t] || 0) + 1; }); }
         if (r() < .1) {
           const to = Math.floor(r() * S.players.length), mine = owned(S, c)[0], his = owned(S, to)[0];
           if (mine && his && act(S, c, { t: 'trade', deal: { to, give: [mine.id], get: [his.id], pay: 0, ask: 0 } }, r)) assert.ok(act(S, to, { t: 'reply', yes: r() < .7 }, r));
@@ -175,6 +177,6 @@ test('300 zufällige Partien bleiben konsistent', () => {
     }
     if (S.phase === 'over') done++;
   }
-  for (const k of ['shabbat', 'shabbatEnd', 'shalom', 'mitzvah', 'jackpot', 'brit', 'bid', 'sold']) assert.ok(seen[k] > 50, `${k}: ${seen[k]}`);
+  for (const k of ['shabbat', 'shabbatEnd', 'shalom', 'mitzvah', 'jackpot', 'brit', 'bid', 'sold', 'stock', 'news', 'dividend']) assert.ok(seen[k] > 50, `${k}: ${seen[k]}`);
   assert.ok(done > 100, `nur ${done} beendet`);
 });

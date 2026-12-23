@@ -14,6 +14,8 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 - `js/cast.js`: Mitspieler am Tisch: Sitzordnung, Gesten, Blicke, Krone für das größte Vermögen, Namensschilder
 - `img/`: Porträts der Figuren für Auswahl und Anzeigen, aus denselben Modellen gerendert
 - `js/textures.js`: alle gezeichneten Texturen
+- `js/market.js`: Börse: 20 Werte, Nachrichtenvorlagen, Gerüchte, Kauf und Verkauf (ohne Browser-Abhängigkeit)
+- `js/gadgets.js`, `js/phone.js`: Wandmonitor und Smartphones in 3D, Bedienoberfläche des Handys
 - `js/net.js`: Online-Spiel (PeerJS, der Host rechnet)
 - `js/main.js`: Oberfläche und Spielfluss
 
@@ -21,6 +23,8 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 - 🕯️ Shabbat Rest: eine Runde ohne Miete, Käufe, Bauen und Handel (Handel nur zum Begleichen von Schulden).
 - 🎉 Bar Mitzvah Season: jeder gibt 5 % in den Jackpot auf Free Parking und bekommt einen Extrawurf.
 - ✂️ Surprise Brit Mila (Karte): 50M von jedem Mitspieler.
+
+**Börse:** Jeder kann jederzeit sein Handy aufnehmen (Knopf unten rechts oder Handy auf dem Tisch antippen) und Aktien oder Krypto handeln, auch außerhalb des eigenen Zuges. Kurse folgen nur den erfundenen Meldungen, nie dem Brett: im Schnitt alle zwei bis drei Züge eine Meldung, rund 80 % davon belanglos, höchstens zwei Eilmeldungen je Partie. KO, JPM und AAPL zahlen beim Überqueren von GO 5, 8 und 10 je Anteil. Bei Bankrott wird das Depot zum Tageskurs verkauft.
 
 **Regeln und Preise:** klassische Regeln mit Versteigerung, 32 Bunkern und 12 HQs in der Bank, 10 % Zinsen auf Pfandfelder. Kaufpreise, Mieten, Baukosten, Karten und Startgeld (1.500) sind die klassischen Originalwerte (`js/data.js`).
 
