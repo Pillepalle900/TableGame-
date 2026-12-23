@@ -7,7 +7,10 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 - `js/rules.js`: Spielregeln ohne Browser-Abhängigkeit
 - `js/data.js`: Felder, Karten, Figurennamen
 - `js/world.js`: Brett, Kamera, Würfelphysik (cannon-es), Geld und Besitzkarten (Three.js)
-- `js/room.js`, `js/diorama.js`, `js/reflect.js`: Penthouse, Skyline und spiegelnder weißer Tisch
+- `js/room.js`, `js/interior.js`, `js/reflect.js`: Penthouse mit eingerechnetem Licht, gerechneter Ausblick auf Tel Aviv, spiegelnder weißer Tisch
+- `js/places.js`: Lage der sichtbaren Häuser und Straßen im Ausblick (erzeugt), `js/diorama.js`: Stadtmodell, das am Schabbat aufklappt
+- `js/purse.js`: Anlass und Art der kleinen Geldszenen
+- `tools/`: Blender-Skripte für Stadt und Penthouse (`tools/build.sh`), im Spiel nicht nötig
 - `js/effects.js`: Banner, Konfetti, Lichtbögen, Schabbat-Stimmung, Schere, Haftkäfig
 - `js/audio.js`: Klänge, live per Web Audio API erzeugt, dazu Musik aus `sounds/` bei Zahlungen (`geld-zu-anderem-spieler.mp3`: an Mitspieler, `geldabzug.mp3`: an Bank oder Jackpot)
 - `js/figures.js`: die zehn Figuren (Körper, Gesicht, Skelett, Armhaltung), groß am Tisch und klein auf dem Brett

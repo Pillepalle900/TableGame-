@@ -1,10 +1,12 @@
-// Penthouse hoch über Tel Aviv: weißer Hochglanztisch mit schwarzen Ledersesseln, bodentiefe Panoramafenster auf drei Seiten, ringsum die Skyline.
+// Penthouse hoch über Tel Aviv: weißer Hochglanztisch mit schwarzen Ledersesseln, Fahrstuhl und Kleinteile. Einrichtung und Ausblick kommen aus interior.js.
 import * as THREE from 'three';
-import { canvas, texture, stoneCanvas, FONT } from './textures.js';
+import { canvas, texture, FONT } from './textures.js';
 import { buildDiorama } from './diorama.js';
+import { HOUSES, ROADS, TURN } from './places.js';
+import { Interior, ROOM, Skyline } from './interior.js';
 
-export const LIFT = { x: 40, w: 17, h: 36.5, z: 52 }; // Fahrstuhl in der Rückwand: Türmitte, Öffnung, Wandebene
-export const TABLE_Y = -.12, FLOOR = -15, TABLE = 45; // Höhe der Tischplatte und des Bodens, Kantenlänge des Tischs
+export const LIFT = { x: 40, w: 17, h: 36.5, z: ROOM.s }; // Fahrstuhl in der Rückwand: Türmitte, Öffnung, Wandebene
+export const TABLE_Y = -.12, FLOOR = ROOM.floor, TABLE = 45; // Höhe der Tischplatte und des Bodens, Kantenlänge des Tischs
 // Teile [Geometrie, x, y, z, rx, ry, rz] zu einem Netz verbinden, damit Möbel nur wenige Zeichenaufrufe kosten
 function merge(list) {
   const out = { position: [], normal: [], uv: [] }, m = new THREE.Matrix4(), e = new THREE.Euler();
@@ -41,8 +43,7 @@ function buildLift({ add, box, plane, mat, F, W, oak, aniso, host }) {
 export function buildRoom(aniso, mirror) {
   const root = new THREE.Group(), mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...o });
   const add = (geo, m, x, y, z, p = root) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); p.add(o); return o; }, box = (w, h, d, m, x, y, z, p) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z, p);
-  const q = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(4711), C = new THREE.Color(), m4 = new THREE.Matrix4();
-  const F = FLOOR, W = 52, H = 44; // Bodenhöhe, halbe Raumbreite, Raumhöhe
+  const C = new THREE.Color(), F = FLOOR, W = ROOM.w, H = ROOM.h; // Bodenhöhe, halbe Raumbreite, Raumhöhe
   const rounded = (w, d, r) => { const s = new THREE.Shape(), a = w / 2, b = d / 2; s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0); s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2); s.lineTo(-a + r, b); s.absarc(-a + r, b - r, r, Math.PI / 2, Math.PI); s.lineTo(-a, -b + r); s.absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5); return s; };
 
   // ---------- Konferenztisch: weißer Klavierlack auf massivem Mittelfuß ----------
@@ -52,31 +53,16 @@ export function buildRoom(aniso, mirror) {
   { const f = new THREE.ExtrudeGeometry(rounded(21, 21, 6), { depth: -F - 1.4, bevelEnabled: false, curveSegments: 16 }).rotateX(Math.PI / 2), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .16 * Math.abs(p.getY(i)) / 13.6; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } f.computeVertexNormals(); add(f, lacquer, 0, TABLE_Y - 1.3, 0); }
 
   // ---------- Raum ----------
-  const floor = texture(stoneCanvas(), aniso); floor.wrapS = floor.wrapT = THREE.RepeatWrapping; floor.repeat.set(4, 4);
-  add(new THREE.PlaneGeometry(W * 2, W * 2).rotateX(-Math.PI / 2), mat('#8b929b', { map: floor, roughness: .16, metalness: .12 }), 0, F, 0);
-  const blob = texture(canvas(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(20,28,38,.6)'); r.addColorStop(.55, 'rgba(20,28,38,.4)'); r.addColorStop(1, 'rgba(20,28,38,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); })), shade = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false });
+  const skyline = new Skyline(aniso), inside = new Interior(skyline, aniso); root.add(skyline.mesh, inside.root); skyline.load('day');
+  const blob = texture(canvas(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(20,16,12,.42)'); r.addColorStop(.55, 'rgba(20,16,12,.3)'); r.addColorStop(1, 'rgba(20,16,12,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); })), shade = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false });
   add(new THREE.PlaneGeometry(74, 74).rotateX(-Math.PI / 2), shade, 0, F + .06, 0);
-  // Decke und Rückwand sind nur von innen sichtbar, damit die Kamera auch von außen freie Sicht hat
   const plane = (w, h, x, y, z, ry, m) => { const o = add(new THREE.PlaneGeometry(w, h), m, x, y, z); o.rotation.y = ry; return o; };
-  const lit = new THREE.MeshBasicMaterial({ color: '#fff8ea' });
-  add(new THREE.PlaneGeometry(W * 2, W * 2).rotateX(Math.PI / 2), mat('#f3f4f5', { emissive: '#dfe6ee', emissiveIntensity: .35 }), 0, F + H, 0);
-  for (const s of [-1, 1]) { add(new THREE.PlaneGeometry(62, .9).rotateX(Math.PI / 2), lit, 0, F + H - .1, s * 30); add(new THREE.PlaneGeometry(.9, 62).rotateX(Math.PI / 2), lit, s * 30, F + H - .1, 0); }
-  const panel = mat('#e9ebec', { roughness: .5, emissive: '#e9ebec', emissiveIntensity: .42 }), oak = mat('#c9b090', { roughness: .6, emissive: '#c9b090', emissiveIntensity: .3 });
-  { const s = new THREE.Shape([[-W, 0], [W, 0], [W, H], [-W, H]].map(a => new THREE.Vector2(...a))), o = LIFT.w / 2, X = -LIFT.x; s.holes.push(new THREE.Path([[X - o, 0], [X + o, 0], [X + o, LIFT.h], [X - o, LIFT.h]].map(a => new THREE.Vector2(...a)))); add(new THREE.ShapeGeometry(s), panel, 0, F, W).rotation.y = Math.PI; }
-  const lift = buildLift({ add, box, plane, mat, F, W, oak, aniso, host: root });
-  for (let i = 0; i < 31; i++) plane(.9, H, -W + 3 + i * 1.5, F + H / 2, W - .3, Math.PI, oak);
-  // Großes Bild der Strandpromenade an der Rückwand
-  const pic = texture(canvas(1024, 512, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#7fb6de'); s.addColorStop(.6, '#e6f1f6'); g.fillStyle = s; g.fillRect(0, 0, w, h); g.fillStyle = '#2f9db2'; g.fillRect(0, 316, w, 90); for (let x = 420; x < w; x += 36) { const t = 60 + q() * 190; g.fillStyle = ['#8fa3b4', '#b4c2cc', '#74899b'][Math.floor(q() * 3)]; g.fillRect(x, 330 - t, 33, t); g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < t / 18; i++) g.fillRect(x + 4 + q() * 20, 336 - t + i * 17, 5, 6); } g.fillStyle = '#efdcb2'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 440); g.quadraticCurveTo(400, 380, w, 326); g.lineTo(w, h); g.fill(); }), aniso);
-  const art = new THREE.MeshBasicMaterial({ map: pic }); plane(29, 15, 12.5, F + 21, W - .3, Math.PI, white); plane(28, 14, 12.5, F + 21, W - .4, Math.PI, art);
-  box(30, 5, 7, white, 12, F + 4.5, W - 5); box(30, .4, 7.4, oak, 12, F + 7.2, W - 5);
+  const oak = mat('#8a6142', { roughness: .6, emissive: '#8a6142', emissiveIntensity: .3 });
+  const lift = buildLift({ add, box, plane, mat, F, W: ROOM.s, oak, aniso, host: root });
 
-  // ---------- Bodentiefe Fenster: dunkle Profile, kaum sichtbares Glas ----------
-  const frame = mat('#2b2e33', { metalness: .5, roughness: .4 }), glass = new THREE.MeshStandardMaterial({ color: '#dff0fa', transparent: true, opacity: .07, roughness: .04, metalness: .3, depthWrite: false });
-  for (const [x, z, r] of [[0, -W, 0], [-W, 0, Math.PI / 2], [W, 0, -Math.PI / 2]]) {
-    const S = new THREE.Group(); S.position.set(x, F, z); S.rotation.y = r; root.add(S);
-    box(W * 2, .35, .8, frame, 0, .17, 0, S); box(W * 2, .6, .8, frame, 0, H - .3, 0, S); for (let i = 0; i <= 6; i++) box(i % 6 ? .32 : .9, H, .7, frame, -W + i * W / 3, H / 2, 0, S);
-    add(new THREE.PlaneGeometry(W * 2, H), glass, 0, H / 2, 0, S).renderOrder = 2;
-  }
+  // Schaltbares Glas: kaum zu sehen, ohne Strom schwarz
+  const glass = new THREE.MeshStandardMaterial({ color: '#dff0fa', transparent: true, opacity: .05, roughness: .04, metalness: .3, depthWrite: false }), D = ROOM.s - ROOM.n, mid = (ROOM.s + ROOM.n) / 2;
+  for (const [x, z, r, w] of [[0, ROOM.n, 0, W * 2], [-W, mid, Math.PI / 2, D], [W, mid, -Math.PI / 2, D]]) plane(w, H, x, F + H / 2, z, r, glass).renderOrder = -1;
 
   // ---------- Spielzubehör auf den Tischecken ----------
   const lathe = p => new THREE.LatheGeometry(p.map(a => new THREE.Vector2(...a)), 20), pawn = lathe([[0, 0], [.5, 0], [.5, .14], [.36, .24], [.2, .5], [.16, .95], [.3, 1.05], [.16, 1.12], [.27, 1.3], [.28, 1.45], [.18, 1.62], [0, 1.68]]), rook = lathe([[0, 0], [.52, 0], [.52, .16], [.34, .28], [.26, .9], [.42, 1.05], [.42, 1.4], [.3, 1.4], [.3, 1.25], [0, 1.25]]), coin = new THREE.CylinderGeometry(.62, .62, .15, 24), Y = TABLE_Y;
@@ -96,36 +82,13 @@ export function buildRoom(aniso, mirror) {
   add(new THREE.PlaneGeometry(82, 82).rotateX(-Math.PI / 2), spill, 0, F + .1, 0).visible = false; const spillAt = root.children.at(-1);
   // Einzelner Streifen, der kurz flackern kann: heller Balken unter einer Tischkante mit Schein darunter
   const zap = new THREE.Group(), zapM = new THREE.MeshBasicMaterial({ color: '#5ff7e4', toneMapped: false }); zap.add(new THREE.Mesh(new THREE.BoxGeometry(T - 14, .34, .34), zapM), new THREE.Mesh(new THREE.PlaneGeometry(T - 8, 13), new THREE.MeshBasicMaterial({ color: '#35e8d2', transparent: true, opacity: .65, depthWrite: false, side: THREE.DoubleSide }))); zap.children[1].material.map = texture(canvas(128, 64, g => { const r = g.createLinearGradient(0, 0, 0, 64); r.addColorStop(0, 'rgba(255,255,255,0)'); r.addColorStop(.3, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 64); const q = g.createLinearGradient(0, 0, 128, 0); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(.25, '#000'); q.addColorStop(.75, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.globalCompositeOperation = 'destination-in'; g.fillStyle = q; g.fillRect(0, 0, 128, 64); })); zap.children[1].position.set(0, -4, -.4); { const up = new THREE.Mesh(new THREE.PlaneGeometry(T - 12, 7), zap.children[1].material); up.position.set(0, 1.9, .5); zap.add(up); } zap.visible = false; root.add(zap);
-  // Große Pflanzen in weißen Kübeln in den Ecken
-  const leafM = mat('#4d7a3f', { side: THREE.DoubleSide }), leafG = new THREE.PlaneGeometry(1.3, 10, 2, 8); { const p = leafG.attributes.position; for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + 5) / 10; p.setXYZ(i, p.getX(i) * Math.sin(Math.PI * (.08 + t * .9)), t * 7.5 - t * t * 3.6, t * t * 7); } leafG.computeVertexNormals(); }
-  for (const [x, z] of [[-W + 8, -W + 8], [W - 8, -W + 8], [-W + 7, W - 26]]) { add(new THREE.CylinderGeometry(3.2, 2.4, 7, 32), white, x, F + 3.5, z); for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(.22, .3, 9, 6), mat('#7b6a4c'), x + Math.cos(i * 1.7) * .8, F + 11, z + Math.sin(i * 1.7) * .8); for (let i = 0; i < 22; i++) { const l = add(leafG, leafM, x, F + 12 + (i % 4) * 1.6, z); l.rotation.order = 'YXZ'; l.rotation.y = i * 2.4; } }
 
   // ---------- Ausblick ----------
-  const G = -71, city = buildDiorama(); city.scale.setScalar(17); city.position.set(0, G + 1, -W - 92); root.add(city);
-  const flat = (w, d, m, x, y, z) => add(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, x, y, z);
-  flat(1200, 1400, mat('#b9b6ab', { roughness: 1 }), 565, G, 0); flat(900, 1400, mat('#3a9db3', { roughness: .3 }), -483, G + .1, 0); flat(14, 1400, mat('#ead9b0', { roughness: 1 }), -36, G + .2, 0);
-  // Himmel mit Sonnenschein und Schleierwolken
-  const sky = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false, side: THREE.BackSide, depthWrite: false, map: texture(canvas(2048, 1024, (g, w, h) => {
-    const s = g.createLinearGradient(0, 0, 0, h * .5); s.addColorStop(0, '#3f86cc'); s.addColorStop(.6, '#6fb0e6'); s.addColorStop(.85, '#a8d2f0'); s.addColorStop(1, '#cfe0ec'); g.fillStyle = s; g.fillRect(0, 0, w, h);
-    g.filter = 'blur(14px)'; for (let i = 0; i < 90; i++) { const x = q() * w, y = h * (.24 + q() * .24), l = 40 + q() * 170; g.fillStyle = `rgba(255,255,255,${.2 + q() * .4})`; for (const o of [-w, 0, w]) { g.beginPath(); g.ellipse(x + o, y, l, 5 + q() * 13, 0, 0, 7); g.fill(); } } g.filter = 'none';
-  })) }); const dome = add(new THREE.SphereGeometry(780, 48, 24), sky, 0, 0, 0); dome.renderOrder = -1;
-  // Hochhäuser rundum: drei Fassaden, nach Westen bleibt das Meer frei
-  const facade = (base, glassC, night) => { const cv = lights => canvas(128, 256, g => { g.fillStyle = lights ? '#000' : base; g.fillRect(0, 0, 128, 256); for (let y = 0; y < 24; y++) for (let x = 0; x < 8; x++) { const on = q() < night; if (lights && !on) continue; g.fillStyle = lights ? (q() < .5 ? '#ffd79a' : '#fff0cf') : glassC[Math.floor(q() * glassC.length)]; g.fillRect(x * 16 + 2, y * 10.66 + 2, 12, 7); } }); return mat('#fff', { map: texture(cv(false), 4), emissiveMap: texture(cv(true), 4), emissive: '#fff', emissiveIntensity: .35, roughness: .35, metalness: .2 }); };
-  const faces = [facade('#dfe5ea', ['#7f9db6', '#93afc5', '#6c8ba6'], .1), facade('#6f8ba3', ['#a7c5da', '#8fb2cc', '#bcd6e6'], .1), facade('#e8e0d2', ['#8a99a4', '#a2b0b9'], .08)], roof = mat('#a9aeb1'), towers = [[], [], []];
-  for (let i = 0; i < 1000; i++) {
-    let x, z; do { x = -22 + q() * 520; z = -430 + q() * 860; } while ((Math.abs(x) < 80 && z < -W && z > -W - 176) || (Math.abs(x) < W + 26 && Math.abs(z) < W + 26));
-    const d = Math.hypot(x, z), tall = q() ** 3.4, h = 10 + tall * (d > 130 ? 118 : 62), w = 9 + q() * 9; towers[Math.floor(q() * 3)].push([x, z, w, h, w * (.7 + q() * .5)]);
-  }
-  // Prachtstraße nach Osten: Auf ihrer Achse bleibt der Blick bis zum Horizont frei
-  const houses = [], AVE = 47; towers.forEach((L, k) => { L.splice(0, L.length, ...L.filter(([x, z, w, , d]) => x < 70 || Math.abs(z - AVE) > 7 + d / 2)); const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), [faces[k], faces[k], roof, roof, faces[k], faces[k]], L.length); L.forEach(([x, z, w, h, d], i) => { I.setMatrixAt(i, m4.makeScale(w, h, d).setPosition(x, G + h / 2, z)); houses.push({ x, z, w, h, d }); I.setColorAt(i, C.setHSL(.57, .1, .8 + q() * .2)); }); I.frustumCulled = false; root.add(I); });
-
-  // k: 0 = Tageslicht, 1 = Abendstimmung am Schabbat
-  flat(420, 11, mat('#54595e', { roughness: 1 }), 285, G + .3, AVE); flat(5, 1000, mat('#54595e', { roughness: 1 }), -50, G + .3, 0);
-  for (const [x, z, w, h, d] of city.userData.boxes) houses.push({ x: x * 17, z: z * 17 - W - 92, w: w * 17, h: h * 17 + 1, d: d * 17 });
-  const day = new THREE.Color('#fff'), eve = new THREE.Color('#c98468');
-  let dusk = 0, power = 1; const clear = glass.color.clone(), shut = new THREE.Color('#020306');
+  // Die Stadt liegt unendlich weit weg. Was an Häusern und Straßen passiert, hängt an „yonder“: Es wandert mit der Kamera mit und ist um den Blickpunkt vergrößert.
+  const city = buildDiorama(), yonder = new THREE.Group(); root.add(yonder); const far = 8, eye = new THREE.Vector3(0, -1, 0); yonder.scale.setScalar(far); yonder.rotation.y = TURN;
+  let dusk = 0, power = 1; const P = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), clear = glass.color.clone(), shut = new THREE.Color('#020306');
   // power: 1 = normal, 0 = Stromausfall. Die Fenster sind schaltbares Glas und werden ohne Strom dunkel.
-  const lamps = () => { lit.color.set('#fff8ea').multiplyScalar((1 - dusk * .25) * (.03 + .97 * power)); art.color.setScalar(.03 + .97 * power); glass.opacity = .985 - .915 * power; glass.color.lerpColors(shut, clear, power); led.color.setScalar(.3 + 1.2 * (1 - power)); spill.opacity = .8 * (1 - power); spillAt.visible = power < 1; };
-  root.userData = { tick: city.userData.tick, city, sky, table: [top, slab], lift, props: wares, houses, avenues: [[285, AVE], [-50, 0]], ground: G, loose: [...loose, ...dice], flick(yaw, on) { zap.visible = on; if (on) { zap.position.set(Math.sin(yaw) * (T / 2 + .3), Y - 1.35, Math.cos(yaw) * (T / 2 + .3)); zap.rotation.y = yaw; } }, mood(k) { sky.color.lerpColors(day, eve, k); faces.forEach(f => { f.emissiveIntensity = .35 + k * 1.1; }); dusk = k; lamps(); }, power(k) { power = k; lamps(); lift.power(k); } }; lamps();
+  const lamps = () => { inside.set(dusk, power, .35 + .65 * skyline.color.r); glass.opacity = .985 - .935 * power; glass.color.lerpColors(shut, clear, power); led.color.setScalar(.3 + 1.2 * (1 - power)); spill.opacity = .8 * (1 - power); spillAt.visible = power < 1; }, sky = { get color() { return skyline.color; } };
+  root.userData = { city, ground: -71, sky, ready: inside.ready, table: [top, slab], lift, props: wares, houses: HOUSES, roads: ROADS, yonder, eye, follow(cam) { yonder.position.copy(cam.position).sub(P.copy(eye).multiplyScalar(far).applyAxisAngle(UP, TURN)); yonder.updateMatrixWorld(true); }, loose: [...loose, ...dice], flick(yaw, on) { zap.visible = on; if (on) { zap.position.set(Math.sin(yaw) * (T / 2 + .3), Y - 1.35, Math.cos(yaw) * (T / 2 + .3)); zap.rotation.y = yaw; } }, mood(k) { skyline.eve = k; dusk = k; lamps(); }, power(k) { power = k; lamps(); lift.power(k); }, dim: lamps }; lamps();
   return root;
 }
