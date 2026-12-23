@@ -209,66 +209,6 @@
       color: #0f172a;
       box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
     }
-    .hotel-icon {
-      width: 11px;
-      height: 8px;
-      background: #dc2626;
-      border: 1px solid #450a0a;
-      border-radius: 2px;
-    }
-    .tokens-container {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      pointer-events: none;
-      z-index: 10;
-      padding: 2px;
-    }
-    .player-token {
-      width: clamp(12px, 1.5vw, 18px);
-      height: clamp(12px, 1.5vw, 18px);
-      border-radius: 9999px;
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: clamp(7px, 0.9vw, 10px);
-      font-weight: 800;
-      color: #fff;
-      transition: transform 0.25s ease;
-    }
-    .board-center {
-      grid-column: 2 / 11;
-      grid-row: 2 / 11;
-      background: radial-gradient(circle at center, #e6f3e2 0%, #c8dfc2 100%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: clamp(8px, 1.8vw, 18px);
-      color: #0f172a;
-      position: relative;
-      overflow: hidden;
-    }
-    .dice-box {
-      width: clamp(34px, 4.5vw, 48px);
-      height: clamp(34px, 4.5vw, 48px);
-      background: #ffffff;
-      border: 2px solid #1e293b;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: clamp(18px, 2.5vw, 26px);
-      font-weight: 800;
-      color: #0f172a;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.18);
-    }
     .dice-rolling {
       animation: shake 0.35s ease-in-out;
     }
@@ -281,6 +221,16 @@
     .log-scroll::-webkit-scrollbar { width: 6px; }
     .log-scroll::-webkit-scrollbar-track { background: rgba(15,23,42,0.08); border-radius: 8px; }
     .log-scroll::-webkit-scrollbar-thumb { background: rgba(15,23,42,0.3); border-radius: 8px; }
+    /* Handy: Feldnamen wären unlesbar klein -> nur Symbol + Preis, Name per Antippen */
+    @media (max-width: 640px) {
+      .monopoly-board { border-width: 2px; border-radius: 10px; }
+      .tile .tile-name { display: none; }
+      .tile .tile-content { justify-content: center; gap: 2px; padding-top: 1px; }
+      .tile .tile-icon { font-size: 13px; }
+      .tile .tile-price { font-size: 8px; }
+      .player-token { width: 19px; height: 19px; font-size: 11px; }
+      input, select { font-size: 16px !important; } /* verhindert iOS-Zoom beim Tippen */
+    }
   </style>
 </head>
 <body class="p-2 sm:p-4 flex flex-col items-center">
@@ -630,9 +580,9 @@
 
     const CHANCE_CARDS = [
       { text: 'BREAKING NEWS: Überraschungsgipfel! Rücke vor bis auf LOS (+200M).', action: 'move', target: 0 },
-      { text: 'BREAKING NEWS: Exklusiv-Einladung zur Bibi-Residenz Caesarea.', action: 'move', target: 39 },
-      { text: 'BREAKING NEWS: Golf-Turnier im Bedminster Golf Club (+LOS falls überquert).', action: 'move', target: 24 },
-      { text: 'BREAKING NEWS: Kurzbesuch bei Cyber-Einheit 8200.', action: 'move', target: 11 },
+      { text: 'BREAKING NEWS: Exklusiv-Einladung in die Residenz Jerusalem.', action: 'move', target: 37 },
+      { text: 'BREAKING NEWS: Golf-Turnier im Mar-a-Lago Golfclub (+200M, falls du über LOS kommst).', action: 'move', target: 16 },
+      { text: 'BREAKING NEWS: Kurzbesuch bei Cyber-Einheit 8200.', action: 'move', target: 12 },
       { text: 'Viraler Post auf Truth Social! Werbeeinnahmen: +50M.', action: 'money', amount: 50 },
       { text: 'Großer Wahlkampf-Abend in Mar-a-Lago: +100M Spenden.', action: 'money', amount: 100 },
       { text: 'Peinlicher Versprecher auf der Pressekonferenz: Zahle 15M PR-Strafe.', action: 'money', amount: -15 },
@@ -654,34 +604,6 @@
       { text: 'MOSSAD-AKTE: Geheimer Passierschein! (Freikarte für den Verhörraum.)', action: 'jailCard' }
     ];
 
-    const CHANCE_CARDS = [
-      { text: 'Rücke vor bis auf LOS. Ziehe 200 € ein.', action: 'move', target: 0 },
-      { text: 'Rücke vor bis zur Schlossallee.', action: 'move', target: 39 },
-      { text: 'Rücke vor bis zum Opernplatz. Wenn du über LOS kommst, ziehe 200 € ein.', action: 'move', target: 24 },
-      { text: 'Rücke vor bis zur Seestraße.', action: 'move', target: 11 },
-      { text: 'Bank zahlt dir eine Dividende von 50 €.', action: 'money', amount: 50 },
-      { text: 'Du hast im Kreuzworträtsel gewonnen! Erhalte 100 €.', action: 'money', amount: 100 },
-      { text: 'Geschwindigkeitsüberschreitung: Zahle 15 €.', action: 'money', amount: -15 },
-      { text: 'Schulgeld: Zahle 150 €.', action: 'money', amount: -150 },
-      { text: 'Gehe 3 Felder zurück.', action: 'back', steps: 3 },
-      { text: 'Gehe direkt ins Gefängnis! Ziehe nicht über LOS.', action: 'jail' },
-      { text: 'Du kommst aus dem Gefängnis frei! (Behalte diese Karte.)', action: 'jailCard' }
-    ];
-
-    const COMMUNITY_CARDS = [
-      { text: 'Bank-Irrtum zu deinen Gunsten. Ziehe 200 € ein.', action: 'money', amount: 200 },
-      { text: 'Einkommensteuer-Rückerstattung. Erhalte 20 €.', action: 'money', amount: 20 },
-      { text: 'Aus Lagerverkäufen erhältst du 50 €.', action: 'money', amount: 50 },
-      { text: 'Urlaubsgeld wird fällig. Erhalte 100 €.', action: 'money', amount: 100 },
-      { text: 'Schönheitswettbewerb: Du gewinnst den 2. Preis (10 €).', action: 'money', amount: 10 },
-      { text: 'Arzt-Kosten: Zahle 50 €.', action: 'money', amount: -50 },
-      { text: 'Krankenhaus-Gebühren: Zahle 100 €.', action: 'money', amount: -100 },
-      { text: 'Schulgeld: Zahle 50 €.', action: 'money', amount: -50 },
-      { text: 'Rücke vor bis auf LOS. Ziehe 200 € ein.', action: 'move', target: 0 },
-      { text: 'Gehe direkt ins Gefängnis! Ziehe nicht über LOS.', action: 'jail' },
-      { text: 'Du kommst aus dem Gefängnis frei! (Behalte diese Karte.)', action: 'jailCard' }
-    ];
-
     // =========================================================================
     // 2. ZUSTAND & MULTIPLAYER (PeerJS)
     // =========================================================================
@@ -701,7 +623,7 @@
         started: true,
         players: playerNames.map((name, i) => ({
           id: i,
-          name: name.trim() || `Spieler ${i + 1}`,
+          name: cleanName(name) || `Spieler ${i + 1}`,
           color: PLAYER_COLORS[i],
           icon: PLAYER_ICONS[i],
           money: 1500,
@@ -720,13 +642,17 @@
         pendingCard: null, // { type, text, seq }
         cardSeq: 0,
         winner: null,
-        log: ['Spiel gestartet! Alle erhalten 1.500 € Startkapital.']
+        log: ['Spiel gestartet! Alle erhalten 1.500M Startkapital.']
       };
     }
 
     // =========================================================================
     // 3. LOBBY & PEERJS LOGIK
     // =========================================================================
+    function cleanName(name) {
+      return String(name || '').replace(/[<>&"']/g, '').trim().slice(0, 16);
+    }
+
     function generateRoomCode() {
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       let out = '';
@@ -771,7 +697,7 @@
     }
 
     function createOnlineRoom() {
-      const name = document.getElementById('online-name').value.trim() || 'Host';
+      const name = cleanName(document.getElementById('online-name').value) || 'Host';
       document.getElementById('lobby-error').classList.add('hidden');
       roomCode = generateRoomCode();
       const peerId = `monopoly-de-${roomCode}`;
@@ -809,7 +735,7 @@
               return;
             }
             const idx = lobbyPlayers.length;
-            const pName = (data.name || `Spieler ${idx + 1}`).slice(0, 16);
+            const pName = cleanName(data.name) || `Spieler ${idx + 1}`;
             lobbyPlayers.push({ name: pName, color: PLAYER_COLORS[idx], icon: PLAYER_ICONS[idx] });
             clientConns.push({ conn, playerId: idx, name: pName });
             conn.send({ type: 'joined', playerId: idx, roomCode });
@@ -986,6 +912,7 @@
     function handleBankruptcy(player, creditor, reason) {
       player.bankrupt = true;
       player.money = 0;
+      state.canRollAgain = false; // Sonst dürfte er nach einem Pasch weiterwürfeln
       addLog(`💀 ${player.name} ist bankrott (${reason})!`);
       Object.keys(state.ownership).forEach(tid => {
         if (state.ownership[tid].ownerId === player.id) {
@@ -1014,7 +941,7 @@
         p.money -= 50;
         p.inJail = false;
         p.jailTurns = 0;
-        addLog(`🔓 ${p.name} zahlt 50 € Kaution und kommt aus dem Gefängnis frei.`);
+        addLog(`🔓 ${p.name} zahlt 50M Kaution und kommt aus dem Gefängnis frei.`);
         broadcastState();
         return;
       }
@@ -1058,7 +985,7 @@
               p.inJail = false;
               p.jailTurns = 0;
               transferMoney(p, null, 50, 'Gefängnis-Kaution nach 3 Versuchen');
-              addLog(`🔓 ${p.name} zahlt nach 3 Versuchen 50 € und rückt ${sum} Felder vor.`);
+              addLog(`🔓 ${p.name} zahlt nach 3 Versuchen 50M und rückt ${sum} Felder vor.`);
               if (!p.bankrupt) movePlayerBy(p, sum);
             } else {
               addLog(`🔒 ${p.name} würfelt ${d1}+${d2} (kein Pasch) und bleibt im Gefängnis.`);
@@ -1147,22 +1074,6 @@
         return;
       }
 
-      if (action === 'buildHouse') {
-        const tile = BOARD_TILES[payload.tileId];
-        if (!tile || tile.type !== 'street') return;
-        const own = state.ownership[tile.id];
-        if (!own || own.ownerId !== p.id) return;
-        if (!hasFullColorSet(p.id, tile.color)) return;
-        if (own.houses >= 5) return;
-        if (p.money < tile.houseCost) return;
-        p.money -= tile.houseCost;
-        own.houses += 1;
-        const label = own.houses === 5 ? 'ein Hotel' : `Haus Nr. ${own.houses}`;
-        addLog(`🏗️ ${p.name} baut ${label} auf ${tile.name} (${tile.houseCost} €).`);
-        broadcastState();
-        return;
-      }
-
       if (action === 'endTurn') {
         if (!state.hasRolled || state.canRollAgain) return;
         advanceTurn();
@@ -1175,7 +1086,7 @@
       p.pos = (p.pos + steps + 40) % 40;
       if (steps > 0 && p.pos < oldPos) {
         p.money += 200;
-        addLog(`💵 ${p.name} geht über LOS und erhält 200 €.`);
+        addLog(`💵 ${p.name} geht über LOS und erhält 200M.`);
       }
       resolveTile(p, BOARD_TILES[p.pos]);
     }
@@ -1191,7 +1102,7 @@
         return;
       }
       if (tile.type === 'tax') {
-        addLog(`💸 ${p.name} zahlt ${tile.amount} € (${tile.name}).`);
+        addLog(`💸 ${p.name} zahlt ${tile.amount}M (${tile.name}).`);
         transferMoney(p, null, tile.amount, tile.name);
         return;
       }
@@ -1210,7 +1121,7 @@
         } else if (card.action === 'move') {
           if (card.target < p.pos) {
             p.money += 200;
-            addLog(`💵 ${p.name} geht über LOS und erhält 200 €.`);
+            addLog(`💵 ${p.name} geht über LOS und erhält 200M.`);
           }
           p.pos = card.target;
           resolveTile(p, BOARD_TILES[p.pos]);
@@ -1231,7 +1142,7 @@
         if (own && own.ownerId !== p.id) {
           const owner = state.players[own.ownerId];
           const rent = calculateRent(tile, state.dice[0] + state.dice[1]);
-          addLog(`💰 ${p.name} zahlt ${rent} € Miete an ${owner.name} (${tile.name}).`);
+          addLog(`💰 ${p.name} zahlt ${rent}M Miete an ${owner.name} (${tile.name}).`);
           transferMoney(p, owner, rent, `Miete für ${tile.name}`);
         }
       }
@@ -1275,7 +1186,7 @@
         el.onclick = () => openTileModal(tile.id);
 
         if (side === 'corner') {
-          el.innerHTML = `<div class="text-base sm:text-xl leading-none mb-0.5">${tile.icon || ''}</div><div class="leading-tight break-words w-full text-[clamp(6px,0.72vw,9px)]">${tile.name}</div>`;
+          el.innerHTML = `<div class="text-base sm:text-xl leading-none mb-0.5">${tile.icon || ''}</div><div class="tile-name leading-tight break-words w-full text-[clamp(6px,0.72vw,9px)]">${tile.name}</div>`;
         } else {
           const barHtml = tile.type === 'street'
             ? `<div class="color-bar" id="bar-${tile.id}" style="background:${COLOR_MAP[tile.color].hex}"></div>`
@@ -1286,9 +1197,9 @@
           el.innerHTML = `
             ${barHtml}
             <div class="tile-content">
-              <div class="font-bold text-[clamp(5.8px,0.68vw,8.8px)] leading-[1.05] break-words w-full">${tile.name}</div>
-              ${icon ? `<div class="text-[10px] sm:text-xs leading-none">${icon}</div>` : ''}
-              ${priceText ? `<div class="font-semibold text-amber-300/90 text-[clamp(5.5px,0.65vw,8.5px)]">${priceText}</div>` : ''}
+              <div class="tile-name font-bold text-[clamp(5.8px,0.68vw,8.8px)] leading-[1.05] break-words w-full">${tile.name}</div>
+              ${icon ? `<div class="tile-icon text-[10px] sm:text-xs leading-none">${icon}</div>` : ''}
+              ${priceText ? `<div class="tile-price font-semibold text-amber-300/90 text-[clamp(5.5px,0.65vw,8.5px)]">${priceText}</div>` : ''}
             </div>
             <div class="owner-dot hidden" id="owner-${tile.id}"></div>
           `;
@@ -1335,7 +1246,7 @@
       const canBuy = isMyTurn && ['street', 'station', 'utility'].includes(curTile.type) && !state.ownership[curTile.id] && cp.money >= curTile.price && state.hasRolled;
       buyBtn.disabled = !canBuy;
       if (canBuy) {
-        buyHint.textContent = `Freies Grundstück: ${curTile.name} für ${curTile.price} € kaufbar!`;
+        buyHint.textContent = `Freies Grundstück: ${curTile.name} für ${curTile.price}M kaufbar!`;
         buyHint.classList.remove('hidden');
       } else {
         buyHint.classList.add('hidden');
@@ -1404,7 +1315,7 @@
                 <div class="text-[11px] text-slate-400">${BOARD_TILES[p.pos].name}${p.jailCards > 0 ? ` • 🎫×${p.jailCards}` : ''}</div>
               </div>
             </div>
-            <div class="text-sm font-extrabold text-emerald-400">${p.money} €</div>
+            <div class="text-sm font-extrabold text-emerald-400">${p.money}M</div>
           </div>
         `;
       }).join('');
@@ -1427,7 +1338,7 @@
                 <span class="font-semibold text-white">${t.name}</span>
                 <span class="text-[10px]">${badge}</span>
               </div>
-              ${canBuild ? `<button onclick="sendAction('buildHouse', {tileId: ${t.id}})" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold px-2 py-1 rounded">Bauen (${t.houseCost} €)</button>` : ''}
+              ${canBuild ? `<button onclick="sendAction('buildHouse', {tileId: ${t.id}})" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold px-2 py-1 rounded">Bauen (${t.houseCost}M)</button>` : ''}
             </div>
           `;
         }).join('');
