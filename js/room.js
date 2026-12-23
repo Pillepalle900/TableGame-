@@ -53,7 +53,7 @@ export function buildRoom(aniso, mirror) {
   { const f = new THREE.ExtrudeGeometry(rounded(21, 21, 6), { depth: -F - 1.4, bevelEnabled: false, curveSegments: 16 }).rotateX(Math.PI / 2), p = f.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - .16 * Math.abs(p.getY(i)) / 13.6; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } f.computeVertexNormals(); add(f, lacquer, 0, TABLE_Y - 1.3, 0); }
 
   // ---------- Raum ----------
-  const skyline = new Skyline(aniso), inside = new Interior(skyline, aniso); root.add(skyline.mesh, inside.root); skyline.load('day');
+  const skyline = new Skyline(aniso), inside = new Interior(skyline, aniso); root.add(skyline.mesh, inside.root); skyline.load();
   const blob = texture(canvas(128, 128, g => { const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(20,16,12,.42)'); r.addColorStop(.55, 'rgba(20,16,12,.3)'); r.addColorStop(1, 'rgba(20,16,12,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); })), shade = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false });
   add(new THREE.PlaneGeometry(74, 74).rotateX(-Math.PI / 2), shade, 0, F + .06, 0);
   const plane = (w, h, x, y, z, ry, m) => { const o = add(new THREE.PlaneGeometry(w, h), m, x, y, z); o.rotation.y = ry; return o; };

@@ -7,23 +7,24 @@ const load = (u, aniso = 1) => files[u] ??= new Promise((ok, no) => loader.load(
 const dot = c => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1); t.needsUpdate = true; return t; };
 
 // ---------- Stadt: drei Bilder (Norden, Westen, Osten), unendlich weit weg ----------
-const LOOK = `uniform sampler2D dayN, dayW, dayE, eveN, eveW, eveE; uniform float eve; uniform vec3 tint;
-  vec3 side(int i, vec2 uv, float lod) { vec3 a = i == 0 ? textureLod(dayN, uv, lod).rgb : i == 1 ? textureLod(dayW, uv, lod).rgb : textureLod(dayE, uv, lod).rgb; if (eve > .001) a = mix(a, i == 0 ? textureLod(eveN, uv, lod).rgb : i == 1 ? textureLod(eveW, uv, lod).rgb : textureLod(eveE, uv, lod).rgb, eve); return a; }
+const LOOK = `uniform sampler2D dayN, dayW, dayE; uniform float eve; uniform vec3 tint;
+  vec3 side(int i, vec2 uv, float lod) { return i == 0 ? textureLod(dayN, uv, lod).rgb : i == 1 ? textureLod(dayW, uv, lod).rgb : textureLod(dayE, uv, lod).rgb; }
   vec3 city(vec3 d, float lod) { vec3 a = abs(d); int i = -d.z >= a.x ? 0 : d.x < 0. ? 1 : 2; float m = max(i == 0 ? -d.z : a.x, 1e-4); float u = (i == 0 ? d.x : i == 1 ? -d.z : d.z) / m, t = d.y / m; vec2 uv = vec2(clamp(u * .5 + .5, .0006, .9994), clamp((t + 1.) / 1.6, .002, .998));
-    vec3 c = side(i, uv, lod), top = mix(vec3(.13, .3, .62), vec3(.16, .2, .36), eve); return mix(c, top, smoothstep(.36, .95, t)) * tint; }`;
+    vec3 c = mix(side(i, uv, lod), vec3(.13, .3, .62), smoothstep(.36, .95, t));
+    if (eve > .001) { float g = exp(-abs(t - .02) * (t > .02 ? 4.5 : 9.)); c = mix(c, mix(vec3(dot(c, vec3(.3, .6, .1))), c, .75) * mix(t > 0. ? vec3(.34, .33, .52) : vec3(.3, .25, .33), vec3(1.05, .56, .4), g), eve); } return c * tint; }`;
 export class Skyline {
   constructor(aniso) {
-    const day = dot([176, 200, 222, 255]), eve = dot([150, 120, 130, 255]); [day, eve].forEach(t => { t.colorSpace = THREE.SRGBColorSpace; });
-    this.color = new THREE.Color('#fff'); this.aniso = aniso; this.asked = {}; this.u = { dayN: { value: day }, dayW: { value: day }, dayE: { value: day }, eveN: { value: eve }, eveW: { value: eve }, eveE: { value: eve }, eve: { value: 0 }, tint: { value: this.color } };
+    const day = dot([176, 200, 222, 255]); day.colorSpace = THREE.SRGBColorSpace;
+    this.color = new THREE.Color('#fff'); this.aniso = aniso; this.u = { dayN: { value: day }, dayW: { value: day }, dayE: { value: day }, eve: { value: 0 }, tint: { value: this.color } };
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
       fragmentShader: `varying vec3 d; ${LOOK} void main() { vec3 q = d; float l = log2(max(length(fwidth(q / max(max(abs(q.x), abs(q.z)), 1e-4))) * float(textureSize(dayN, 0).x) * .36, 1.)); gl_FragColor = vec4(city(q, l), 1.); #include <colorspace_fragment>\n }`.replace('#include', '\n#include') })); this.mesh.frustumCulled = false; this.mesh.renderOrder = -5;
   }
   // Erst die kleinen Bilder, am großen Bildschirm danach die scharfen
-  async load(k) {
-    if (this.asked[k]) return this.asked[k]; const set = (tag, s) => Promise.all(['n', 'w', 'e'].map(async f => { this.u[(tag === 'day' ? 'day' : 'eve') + f.toUpperCase()].value = await load(`city/${tag}-${f}${s}.webp`, this.aniso); }));
-    return this.asked[k] = set(k, '-s').then(() => { if (!small) set(k, '').catch(() => {}); }).catch(() => {});
+  async load() {
+    const set = s => Promise.all(['n', 'w', 'e'].map(async f => { this.u['day' + f.toUpperCase()].value = await load(`city/day-${f}${s}.webp`, this.aniso); }));
+    await set('-s').catch(() => {}); if (!small) set('').catch(() => {});
   }
-  set eve(k) { this.u.eve.value = k; if (k > 0) this.load('dusk'); }
+  set eve(k) { this.u.eve.value = k; } // Abendstimmung: dasselbe Bild, dunkler und mit warmem Streifen am Horizont
 }
 
 // ---------- Einrichtung ----------
