@@ -20,9 +20,9 @@ Satirisches 3D-Brettspiel aus Tel Aviv im Browser, lokal (2–6 Spieler an einem
 **Globale Ereignisse:** Ab Runde 3 beginnt eine neue Runde mit 35 % Wahrscheinlichkeit mit einem Ereignis, danach sind mindestens zwei Runden Pause (`EVENTS` in `js/rules.js`).
 - 🕯️ Shabbat Rest: eine Runde ohne Miete, Käufe, Bauen und Handel (Handel nur zum Begleichen von Schulden).
 - 🎉 Bar Mitzvah Season: jeder gibt 5 % in den Jackpot auf Free Parking und bekommt einen Extrawurf.
-- ✂️ Surprise Brit Mila (Karte): 70M von jedem Mitspieler.
+- ✂️ Surprise Brit Mila (Karte): 50M von jedem Mitspieler.
 
-**Regeln und Preise:** klassische Regeln mit Versteigerung, 32 Bunkern und 12 HQs in der Bank, 10 % Zinsen auf Pfandfelder. Alle Beträge sind klassische Werte × 1,3, auf volle 10 gerundet, mindestens 10 (`M()` in `js/data.js`). Ausnahme ist das Startgeld mit glatten 2.000 (`START_CASH`).
+**Regeln und Preise:** klassische Regeln mit Versteigerung, 32 Bunkern und 12 HQs in der Bank, 10 % Zinsen auf Pfandfelder. Kaufpreise, Mieten, Baukosten, Karten und Startgeld (1.500) sind die klassischen Originalwerte (`js/data.js`).
 
 Kein Build nötig. Lokal starten: `python3 -m http.server`, dann http://localhost:8000. Tests: `npm test`.
 

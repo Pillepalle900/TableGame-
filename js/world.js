@@ -13,7 +13,7 @@ import { Effects } from './effects.js';
 
 const SIDE = Math.PI / 2; // Startmenü: Blick von der Seite, die ersten beiden Figuren sitzen links und rechts vom Menü
 const TW = 1.75, TD = 3, HALF = TW * 4.5 + TD, MID = HALF - TD / 2, INNER = HALF - TD, TH = .14, RIM = .34, DIE = .82;
-const pick = l => l[Math.floor(Math.random() * l.length)], BIG = 150; // ab diesem Betrag gibt es große Gefühle
+const pick = l => l[Math.floor(Math.random() * l.length)], BIG = 120; // ab diesem Betrag gibt es große Gefühle
 const ease = k => (k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2), lin = k => k;
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const bounce = k => 1 - (1 - k) ** 2 * Math.abs(Math.cos(k * 7)), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -27,7 +27,7 @@ export function tilePose(i) {
 }
 // Scheine, in denen ein Betrag auf dem Tisch liegt
 export function bills(cash) {
-  if (cash === START_CASH) return [0, 0, 1, 2, 3, 3, 3];
+  if (cash === START_CASH) return [5, 5, 5, 6, 2, 2, 2]; // Startgeld in den Scheinen wie im Original
   const n = []; for (let i = NOTES.length - 1; i >= 0; i--) { n[i] = Math.floor(cash / NOTES[i]); cash %= NOTES[i]; } return n;
 }
 const DECK_AT = { chest: [-INNER * .6, -INNER * .6, Math.PI / 4], chance: [INNER * .6, INNER * .6, Math.PI / 4], deeds: [INNER * .6, -INNER * .6, -Math.PI / 4] };

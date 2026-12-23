@@ -1,6 +1,6 @@
 // Reine Spielregeln ohne Browser-Zugriff. Host (oder lokales Gerät) ruft act() auf;
 // zurück kommen Ereignisse für die Animation, oder null, wenn der Zug nicht erlaubt ist.
-import { TILES, CARDS, DECKS, tileInfo, M, START_CASH, GO_CASH, BAIL, STATION_RENT, HOUSES, HOTELS } from './data.js';
+import { TILES, CARDS, DECKS, tileInfo, START_CASH, GO_CASH, BAIL, STATION_RENT, HOUSES, HOTELS } from './data.js';
 
 export { BAIL };
 export const HQ = 5, PARKING = 20;
@@ -37,7 +37,7 @@ export const groupOf = id => TILES.filter(t => (TILES[id].type === 'street' ? t.
 export const ownsGroup = (S, p, id) => groupOf(id).every(t => S.own[t.id]?.o === p);
 export const owned = (S, p) => TILES.filter(t => S.own[t.id]?.o === p);
 export const mortgageValue = id => TILES[id].mort;
-export const interest = id => Math.ceil(TILES[id].mort / 100) * 10; // 10 % Zinsen, auf volle 10 aufgerundet
+export const interest = id => Math.ceil(TILES[id].mort / 10); // 10 % Zinsen, aufgerundet
 export const redeemCost = id => mortgageValue(id) + interest(id);
 // Vorrat der Bank: 32 Bunker und 12 Command HQs
 export const stock = S => Object.values(S.own).reduce((r, o) => { if (o.h === HQ) r.hotels--; else r.houses -= o.h; return r; }, { houses: HOUSES, hotels: HOTELS });
@@ -49,7 +49,7 @@ export function rentFor(S, id, sum, special) {
   if (t.type === 'street') return o.h ? t.rents[o.h] : t.rents[0] * (ownsGroup(S, o.o, id) ? 2 : 1);
   const n = groupOf(id).filter(x => S.own[x.id]?.o === o.o).length;
   if (t.type === 'station') return STATION_RENT[n - 1] * (special ? 2 : 1);
-  return M(sum * (n === 2 || special ? 10 : 4));
+  return sum * (n === 2 || special ? 10 : 4);
 }
 
 export function canBuild(S, p, id) {
@@ -207,7 +207,7 @@ export function act(S, who, a, rng = Math.random) {
     } else {
       const guests = S.players.filter(p => !p.out);
       ev.push({ t: 'mitzvah' });
-      const n = gather(guests.map(p => [p.id, Math.round(p.cash * GIFT / 10) * 10]), 'pot');
+      const n = gather(guests.map(p => [p.id, Math.round(p.cash * GIFT)]), 'pot');
       guests.forEach(p => { p.luck = true; });
       ev.push({ t: 'luck', who: guests.map(p => p.id) });
       log(`Bar Mitzvah Season: ${n}M wandern in den Jackpot, jeder bekommt einen Extrawurf.`);
